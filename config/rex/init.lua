@@ -5,7 +5,7 @@ for _, key in ipairs({
   "shift+cmd+,", "shift+cmd+u", "alt+shift+cmd+u", "shift+cmd+.",
   "shift+cmd+n", "cmd+r",
   "alt+cmd+w", "ctrl+tab", "shift+cmd+]", "ctrl+shift+tab", "shift+cmd+[",
-  "ctrl+shift+pageup", "ctrl+shift+pagedown",
+  "ctrl+shift+up", "ctrl+shift+down",
   "shift+cmd+left", "cmd+d", "shift+cmd+right", "shift+cmd+up", "shift+cmd+d", "shift+cmd+down",
   "cmd+enter", "alt+cmd+left", "alt+cmd+right", "alt+cmd+up", "alt+cmd+down",
   "cmd+]", "cmd+[", "alt+shift+cmd+left", "alt+shift+cmd+right",
