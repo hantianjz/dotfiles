@@ -1,9 +1,6 @@
 -- Run from the repository root:
 -- nvim --headless -u NONE -l nvim/tests/navigation_spec.lua
 vim.env.TMUX = "/nonexistent/tmux"
-vim.env.HERDR_ENV = "1"
-vim.env.HERDR_PANE_ID = "removed-herdr-pane"
-vim.env.HERDR_SOCKET_PATH = "/nonexistent/herdr"
 dofile("nvim/lua/nvim_cfg.lua")
 
 local modes

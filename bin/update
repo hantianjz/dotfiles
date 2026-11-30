@@ -22,16 +22,6 @@ run() {
   fi
 }
 
-update_direct_herdr() {
-  local herdr_bin
-  herdr_bin="$(command -v herdr 2>/dev/null || true)"
-  [[ -n "$herdr_bin" ]] || herdr_bin="$HOME/.local/bin/herdr"
-  if [[ -x "$herdr_bin" ]]; then
-    section "Updating Herdr"
-    run "$herdr_bin" update
-  fi
-}
-
 PACKAGE_MANAGER=""
 case "$(uname -s)" in
   Darwin)
@@ -58,25 +48,16 @@ case "$PACKAGE_MANAGER" in
     section "Updating APT packages"
     run sudo apt-get update
     run sudo apt-get upgrade -y
-    update_direct_herdr
     ;;
   pacman)
     section "Updating Pacman packages"
     run sudo pacman -Syu --noconfirm
-    update_direct_herdr
     ;;
   *)
     section "System packages"
     skip
     ;;
 esac
-
-if command -v herdr-app >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/herdr-app" ]]; then
-  section "Updating Herdr app"
-  run bash -o pipefail -c 'curl -fsSL https://releases.herdr.dev/app/install.sh | sh'
-  section "Syncing Herdr app configuration"
-  run "$DOTFILES_ROOT/bin/envy" --project "$DOTFILES_ROOT" install local.herdr_app@r0
-fi
 
 export PATH="$PATH:$HOME/.local/bin:$HOME/.bun/bin"
 if command -v bun >/dev/null 2>&1; then

@@ -24,7 +24,7 @@ local ok, failure = pcall(function()
     local home = base .. "/home"
     local dest = home .. "/.config/tmux"
     run("mkdir -p " .. quote(base .. "/envy") .. " " .. quote(base .. "/config/tmux/plugins") ..
-      " " .. quote(base .. "/ai/skills") .. " " .. quote(base .. "/config/herdr") ..
+      " " .. quote(base .. "/ai/skills") ..
       " " .. quote(home .. "/.config"))
     for _, path in ipairs({ "envy/platform.lua", "envy/tmux.lua", "envy/local.symlink@r0.lua" }) do
       run("cp " .. quote(root .. "/" .. path) .. " " .. quote(base .. "/" .. path))

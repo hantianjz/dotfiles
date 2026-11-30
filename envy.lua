@@ -171,22 +171,6 @@ envy.extend(PACKAGES, { {
   },
 } })
 
-local HERDR_APP_HOME = os.getenv("HERDR_APP_HOME")
-if not HERDR_APP_HOME or HERDR_APP_HOME == "" then
-  HERDR_APP_HOME = HOME .. "/.config/herdr-app"
-end
-envy.extend(PACKAGES, { {
-  spec = "local.herdr_app@r0",
-  source = "envy/local.herdr_app@r0.lua",
-  setup = { "links" },
-  options = {
-    links = {
-      { source = ROOT .. "/config/herdr-app/keys.json",     dest = HERDR_APP_HOME .. "/keys.json" },
-      { source = ROOT .. "/config/herdr-app/settings.json", dest = HERDR_APP_HOME .. "/settings.json" },
-    },
-  },
-} })
-
 envy.extend(PACKAGES, { {
   spec = "local.system_packages@r0",
   source = "envy/local.system_packages@r0.lua",
@@ -269,20 +253,3 @@ envy.extend(PACKAGES, {
     },
   },
 })
-
-
-local HERDR_APP_SUPPORTED = PROFILE ~= "macos" or envy.run(
-  'test "$(uname -m)" = arm64 || test "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1',
-  { capture = true, quiet = true, check = false }
-).exit_code == 0
-if HERDR_APP_SUPPORTED then
-  envy.extend(PACKAGES, { {
-    spec = "local.shell@r0",
-    source = "envy/local.shell@r0.lua",
-    setup = { "command" },
-    options = {
-      check = "command -v herdr-app >/dev/null 2>&1 || test -x " .. quote(HOME .. "/.local/bin/herdr-app"),
-      install = "set -o pipefail\ncurl -fsSL https://releases.herdr.dev/app/install.sh | sh",
-    },
-  } })
-end

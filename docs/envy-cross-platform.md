@@ -195,7 +195,7 @@ git diff --check
 
 The updater tests execute the real script with isolated command doubles, covering propagated failures, continued later work, scoped portable-tool installs, and Envy vendoring for managed tmux configuration. Migration tests cover retained old installations on failure and ownership boundaries. These checks do not upgrade the host or access the network. Never run the live updater as a validation check. Tmux dependency checks use the real Envy helper with immutable public GitHub revisions in disposable directories.
 
-Arch CI installs `diffutils` for byte-exact clipboard checks with `cmp`. The Herdr inventory audit uses C-locale ordering; chord checks exclude bindings intentionally removed from the configuration.
+Arch CI installs `diffutils` for byte-exact profile setup checks with `cmp`.
 
 Then validate the active repository metadata without installing the packages:
 

@@ -63,7 +63,7 @@ printf '%s\n' "$TEST_PLATFORM"
   local project = temp .. "/project with spaces"
   local updater = quote(project .. "/bin/update")
   run("mkdir -p " .. quote(project .. "/bin") .. " " .. quote(project .. "/scripts") .. " " ..
-    quote(project .. "/config/tmux") .. " " .. quote(project .. "/config/herdr") .. " " ..
+    quote(project .. "/config/tmux") .. " " ..
     quote(temp .. "/home with spaces/.config"))
   run("cp " .. quote(root .. "/bin/update") .. " " .. quote(project .. "/bin/update"))
   run("ln -s " .. quote(project .. "/config/tmux") .. " " .. quote(temp .. "/home with spaces/.config/tmux"))

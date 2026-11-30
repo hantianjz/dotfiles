@@ -72,7 +72,6 @@ Paths below are relative to the home directory. Keep repository-owned symlinks m
 | --- | --- | --- |
 | `.omp/agent/config.yml` | Written global omp settings: models, thinking, theme, Vim, tools, memory backend, browser relay, updates | Include |
 | `.omp/agent/AGENTS.md` | Symlink to this checkout's `ai/CLAUDE.md` | Recreate with `./setup`; preserve the checkout separately, including uncommitted instruction changes |
-| `.omp/agent/extensions/herdr-omp-agent-state.ts` | Herdr integration | Include; activates only inside an appropriate Herdr environment |
 | `.omp/plugins/package.json` | Both plugin installation sources | Include |
 | `.omp/plugins/bun.lock` | Exact dependency resolution, including Ponytail Git revision `51319d4` | Include; rebuild dependencies on the target OS |
 | `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include; both plugins currently enabled |
@@ -145,7 +144,7 @@ Configuration is not necessarily secret-free. Plannotator supports a plaintext `
 - Plannotator data uses `PLANNOTATOR_DATA_DIR`, then an existing `~/.plannotator`, then an absolute `$XDG_DATA_HOME/plannotator`, otherwise `~/.plannotator`.
 - `PLANNOTATOR_BROWSER`, `PLANNOTATOR_REMOTE`, `PLANNOTATOR_PORT`, `PLANNOTATOR_AGENT_TOOL`, and related environment overrides are separate from files. Reconfigure them on the target; do not export the full environment and its secrets.
 - Repository settings, `.pi/plannotator.json`, project MCP files, explicit `--config` overlays, and project skill/command directories travel with their own repositories. They were not found as active overrides in this checkout. A home backup is not a backup of every development repository.
-- Existing `symbolPreset: nerd` requires a Nerd Font. `browser.relay: true` requires Chrome and relay setup. `agentTerminalDefaultAgent: codex` requires the Codex executable and its own login. Herdr's socket/pane environment is supplied at runtime.
+- Existing `symbolPreset: nerd` requires a Nerd Font. `browser.relay: true` requires Chrome and relay setup. `agentTerminalDefaultAgent: codex` requires the Codex executable and its own login.
 - Absolute paths inside configuration or scripts need review on Linux. Do not blindly replace every occurrence of the old home directory in code or prose.
 
 ## Plugin reconstruction
