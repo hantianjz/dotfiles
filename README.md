@@ -75,6 +75,8 @@ Setup links `config/rex/init.lua` and its LuaLS settings (`.luarc.json`) into `~
 
 Rex loads configuration on the server host. For remote sessions, install these dotfiles and run `rex config reload` on the remote host too; reloading only the Mac's local server does not update the remote server.
 
+Rex can restore saved interactive Omp sessions after a server restart. Omp 19.3.0 or later reports the session to Rex. The rule trusts only the resolved Omp executable with `--restore <path>` for files under `~/.omp/agent/sessions`, without extra arguments. Run `rex config reload` after upgrading Omp so Rex picks up any executable path change. To check a pane, run `rex block call -b "$REX_BLOCK" program_resume_records` from another terminal, using the Omp pane's block ID in place of `$REX_BLOCK`.
+
 Press `Cmd+k` to open the session picker. Use `Ctrl+a` then `-` or `=` for the previous or next session.
 
 Press `Ctrl+a` then `[` to enter copy mode. Press `v` to start selection and `y` to copy and exit.

@@ -89,3 +89,16 @@ rex.bind("ctrl+a>[", "pane.copy_mode.enter")
 
 rex.bind("cmd+c", "pane.copy")
 rex.bind("cmd+v", "pane.paste")
+
+-- Omp reports the real executable path, including Homebrew's versioned Cellar path.
+local resolved = rex.exec({ "/bin/sh", "-c", [[
+  PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
+  omp=$(command -v omp) || exit 1
+  case "$omp" in /*) exec realpath "$omp" ;; esac
+]] })
+local omp_executable = resolved and resolved.ok and resolved.stdout:match("^(/[^\r\n]+)\r?\n?$")
+if omp_executable then
+  rex.set("resume.trust.omp", {
+    command = { omp_executable, "--restore", rex.match.under("~/.omp/agent/sessions") },
+  })
+end
