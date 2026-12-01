@@ -54,6 +54,36 @@ opts.profile = "remote"
 assert(not pcall(SETUP.profile.CHECK, nil, opts), "removed profile must be rejected")
 assert(not pcall(SETUP.profile.INSTALL, nil, opts), "removed profile must not overwrite profile files")
 
+local developer_probe = "/usr/bin/xcode-select -p"
+local swift_probe = "/usr/bin/xcrun --sdk macosx swift -e 'import Foundation; import AppKit; import CoreGraphics'"
+for _, scenario in ipairs({
+  {},
+  { fails = developer_probe, diagnostic = "no active developer directory" },
+  { fails = swift_probe, diagnostic = "unable to find utility swift" },
+  { fails = swift_probe, diagnostic = "SDK macosx cannot be located" },
+  { fails = swift_probe, diagnostic = "no such module 'AppKit'" },
+}) do
+  local calls = {}
+  local spec = setmetatable({
+    envy = { run = function(command)
+      table.insert(calls, command)
+      if command == scenario.fails then return { exit_code = 1, stderr = scenario.diagnostic } end
+      return { exit_code = 0 }
+    end },
+  }, { __index = _G })
+  assert(loadfile(root .. "/envy/local.aerospace_swift@r0.lua", "t", spec))()
+  assert(spec.USER_MANAGED)
+  assert(spec.SETUP.swift.CHECK() == (scenario.fails == nil))
+  if scenario.fails then
+    local ok, message = pcall(spec.SETUP.swift.INSTALL)
+    assert(not ok and message:find(scenario.diagnostic, 1, true))
+    assert(message:find("xcode-select --install", 1, true) and message:find("./bin/envy sync", 1, true))
+  end
+  assert(calls[1] == developer_probe)
+  assert(#calls == (scenario.fails == developer_probe and 1 or 2))
+  assert(#calls == 1 or calls[2] == swift_probe)
+end
+
 local destinations = { "/.claude/CLAUDE.md", "/.codex/AGENTS.md", "/.agents/AGENTS.md", "/.omp/agent/AGENTS.md" }
 local agent_home = temp .. "/agent home"
 run("mkdir -p " .. quote(agent_home))
@@ -77,20 +107,36 @@ for _, scenario in ipairs({
       end,
     }, { __index = os }),
     envy = setmetatable({
+      PLATFORM = "darwin",
+      run = function(command, options)
+        if command == "command -v pacman" then return { exit_code = 0 } end
+        return envy.run(command, options)
+      end,
       import = function() return { PACKAGES = {} } end,
     }, { __index = envy }),
   }, { __index = _G })
   assert(loadfile(root .. "/envy.lua", "t", manifest))()
+  local function has_swift_recipe()
+    for _, package in ipairs(manifest.PACKAGES) do
+      if package.spec == "local.aerospace_swift@r0" then return true end
+    end
+    return false
+  end
+  assert(has_swift_recipe() == (scenario.expected == "/ai/work/AGENTS.md"),
+    "only work macOS should require Swift")
   local links = {}
+  local display_link
   for _, package in ipairs(manifest.PACKAGES) do
     if package.spec == "local.symlink@r0" then
       for _, link in ipairs(package.options.links) do
+        if link.dest == agent_home .. "/.config/aerospace/work-displays.swift" then display_link = link end
         for _, destination in ipairs(destinations) do
           if link.dest == agent_home .. destination then table.insert(links, link) end
         end
       end
     end
   end
+  assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
   assert(#links == #destinations, "all four agent tools must receive profile instructions")
   dofile(root .. "/envy/local.symlink@r0.lua")
   local link_opts = { links = links }
@@ -99,6 +145,16 @@ for _, scenario in ipairs({
   assert(SETUP.links.CHECK(nil, link_opts), "agent links must converge")
   for _, destination in ipairs(destinations) do
     run("cmp " .. quote(root .. scenario.expected) .. " " .. quote(agent_home .. destination))
+  end
+  manifest.envy.PLATFORM = "linux"
+  assert(loadfile(root .. "/envy.lua", "t", manifest))()
+  assert(not has_swift_recipe(), "Linux must not require Apple Swift")
+  for _, package in ipairs(manifest.PACKAGES) do
+    if package.spec == "local.symlink@r0" then
+      for _, link in ipairs(package.options.links) do
+        assert(link.dest ~= display_link.dest, "Linux must not link the AeroSpace listener")
+      end
+    end
   end
 end
 

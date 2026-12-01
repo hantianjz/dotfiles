@@ -163,6 +163,10 @@ Ctrl+Cmd+1–5 moves the focused window to that workspace without switching to i
 
 AeroSpace uses config version 2. Workspaces 1–5 persist when empty; 6–9 are available on demand. The config includes disabled experiments. Enable one at a time and replace the active line when trying an alternate binding.
 
+The work macOS profile requires Apple Swift and a compatible macOS SDK from Command Line Tools for Xcode or a selected Xcode installation. Foundation, AppKit, and CoreGraphics come with the SDK; no separate Swift or framework package is needed. Envy checks the selected developer directory and imports all three modules. It does not install tools or change the selected directory. If the check fails, run `xcode-select --install` or select an installed Xcode toolchain, then rerun `./bin/envy sync`.
+
+On work macOS, AeroSpace starts the private listener at `~/.config/aerospace/work-displays.swift`. On the laptop alone, workspaces 1–5 use accordion. At the configured three-display desk, 1 and 5 go to LG HDR 4K, 2 and 4 to LG ULTRAFINE, and 3 to the built-in display. All five use tiles. Other display sets leave workspaces alone. Manual moves and layout changes remain until a recognized display set is entered again. Startup and reconciliation errors go to `~/Library/Logs/aerospace-work-displays.log`.
+
 New Slack and Buzz windows go to workspace 3, Rex to 2, and Reader, Safari, and Music to 5. Chrome routes only one new window per launch to workspace 1. Closing all Chrome windows does not reset the rule; quitting Chrome does. A Chrome launch already in progress when the helper is installed or already detected at AeroSpace startup is not rerouted.
 
 ## Bash startup

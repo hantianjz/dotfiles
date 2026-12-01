@@ -15,6 +15,14 @@ after-startup-command = [
   'exec-and-forget /usr/bin/open -g -a "Google Chrome"',
   'exec-and-forget /usr/bin/open -g -a Buzz',
   'exec-and-forget /usr/bin/open -g -a Rex',
+  '''exec-and-forget profile=${DOTFILES_PROFILE:-}
+if [ -z "$profile" ]; then
+    IFS= read -r profile 2>/dev/null < "$HOME/.dotfiles_profile" || :
+fi
+if [ "$profile" = work ]; then
+    exec /usr/bin/xcrun --sdk macosx swift "$HOME/.config/aerospace/work-displays.swift" 2>> "$HOME/Library/Logs/aerospace-work-displays.log"
+fi
+''',
 ]
 
 # Start AeroSpace at login

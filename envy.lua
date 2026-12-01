@@ -132,6 +132,10 @@ if PROFILE == "macos" then
     source = ROOT .. "/config/aerospace/chrome-first-window",
     dest = HOME .. "/.config/aerospace/chrome-first-window",
   })
+  table.insert(SYMLINKS, {
+    source = ROOT .. "/config/aerospace/work-displays.swift",
+    dest = HOME .. "/.config/aerospace/work-displays.swift",
+  })
 end
 
 for _, package in ipairs(tmux.PACKAGES) do
@@ -182,6 +186,15 @@ envy.extend(PACKAGES, { {
     casks = PACKAGE_PROFILE.casks,
   },
 } })
+
+if PROFILE == "macos" and MACHINE_PROFILE == "work" then
+  envy.extend(PACKAGES, { {
+    spec = "local.aerospace_swift@r0",
+    source = "envy/local.aerospace_swift@r0.lua",
+    setup = { "swift" },
+    options = {},
+  } })
+end
 
 envy.extend(PACKAGES, { {
   spec = "local.omp@r0",
