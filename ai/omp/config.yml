@@ -1,0 +1,44 @@
+modelRoles:
+  default: openai-codex/gpt-6.2-sol
+  smol: openai-codex/gpt-5.6-sol:auto
+  plan: openai-codex/gpt-6.2-astra:auto
+theme:
+  dark: dark-catppuccin
+  light: dark-catppuccin
+statusLine:
+  separator: powerline-thin
+  sessionAccent: true
+  transparent: true
+  compactThinkingLevel: false
+  showHookStatus: false
+tui:
+  completeScrollback: true
+  vimMode: true
+  vimModeDisplay: icon
+display:
+  pinnedAgents: full
+  subagentLivePreview: true
+startup:
+  quiet: true
+  checkUpdate: false
+power:
+  sleepPrevention: display
+memory:
+  backend: local
+autolearn:
+  enabled: true
+edit:
+  mode: hashline
+readLineNumbers: true
+read:
+  renderMarkdown: true
+  toolResultPreview: true
+lsp:
+  formatOnWrite: true
+  diagnosticsOnEdit: false
+prewalk:
+  auto: suggest
+  enabled: true
+task:
+  prewalk: true
+defaultThinkingLevel: auto

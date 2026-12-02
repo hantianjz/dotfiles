@@ -10,7 +10,9 @@ end
 local temp = run("mktemp -d /tmp/omp-setup-test.XXXXXX", { capture = true }).stdout:gsub("%s+$", "")
 local ok, failure = pcall(function()
   run("mkdir -p " .. quote(temp .. "/bin") .. " " .. quote(temp .. "/home with spaces"))
-  for _, command in ipairs({ "bash", "sh", "cat", "cp", "chmod", "mkdir", "dirname", "jq" }) do
+  local home = temp .. "/home with spaces"
+  local work, personal = { personal = false }, { personal = true }
+  for _, command in ipairs({ "bash", "sh", "cat", "cp", "chmod", "mkdir", "dirname", "jq", "rm" }) do
     local binary = run("command -v " .. command, { capture = true }).stdout:gsub("%s+$", "")
     run("ln -s " .. quote(binary) .. " " .. quote(temp .. "/bin/" .. command))
   end
@@ -19,19 +21,36 @@ if [ "${1:-}" = upgrade ]; then
   [ ! -f "$HOME/update-fails" ] || exit 42
   : > "$HOME/bun-updated"
 fi
+if [ "${1:-}" = "$HOME/plugin/scripts/install-ponytail-caveman.mjs" ]; then
+  [ ! -f "$HOME/skills-install-fails" ] || exit 47
+  for name in ponytail caveman; do
+    mkdir -p "$HOME/.agents/skills/$name"
+    printf '# %s\n' "$name" > "$HOME/.agents/skills/$name/SKILL.md"
+  done
+fi
 ]])
   put(temp .. "/omp", [[#!/bin/sh
 set -eu
 case "$*" in
   'plugin list --json')
-    if [ -f "$HOME/plugin-enabled" ]; then
-      echo '{"npm":[{"name":"omp-ponytail-caveman","enabled":true}]}'
-    else
-      echo '{"npm":[]}'
-    fi ;;
+    ponytail=false
+    plannotator=false
+    [ ! -f "$HOME/plugin-enabled" ] || ponytail=true
+    [ ! -f "$HOME/plannotator-installed" ] || plannotator=true
+    jq -n --arg path "$HOME/plugin" --argjson ponytail "$ponytail" --argjson plannotator "$plannotator" \
+      --argjson disabled "$([ -f "$HOME/plannotator-disabled" ] && echo true || echo false)" \
+      '{npm: [if $ponytail then {name:"omp-ponytail-caveman",enabled:true,path:$path} else empty end,
+        if $plannotator then {name:"@plannotator/pi-extension",enabled:($disabled|not)} else empty end]}' ;;
+  'config path') printf '%s\n' "$HOME/.omp/agent" ;;
   'plugin install github:phenome/omp-ponytail-caveman')
     command -v bun >/dev/null
     : > "$HOME/plugin-enabled" ;;
+  'plugin install @plannotator/pi-extension') : > "$HOME/plannotator-installed" ;;
+  'plugin enable @plannotator/pi-extension') rm "$HOME/plannotator-disabled" ;;
+  'plugin upgrade @plannotator/pi-extension')
+    [ -f "$HOME/plannotator-installed" ]
+    [ ! -f "$HOME/plannotator-upgrade-fails" ] || exit 48
+    : > "$HOME/plannotator-upgraded" ;;
   update) : > "$HOME/omp-updated" ;;
   *) exit 1 ;;
 esac
@@ -120,20 +139,52 @@ set -eu
     " FIXTURES=" .. quote(temp) .. " " .. quote(temp .. "/bin/bash") .. " -c "
   envy.run = function(command, options) return run(prefix .. quote(command), options) end
   dofile(root .. "/envy/local.omp@r0.lua")
-  assert(not SETUP.tools.CHECK(), "fresh home must need setup")
-  put(temp .. "/home with spaces/download-fails", "")
-  assert(envy.run(SETUP.tools.INSTALL(), { capture = true, check = false }).exit_code ~= 0,
+  assert(not SETUP.tools.CHECK(nil, work), "fresh home must need setup")
+  put(home .. "/download-fails", "")
+  assert(envy.run(SETUP.tools.INSTALL(nil, work), { capture = true, check = false }).exit_code ~= 0,
     "failed downloads must fail setup")
-  os.remove(temp .. "/home with spaces/download-fails")
-  envy.run(SETUP.tools.INSTALL())
-  assert(SETUP.tools.CHECK(), "installed tools and plugin must satisfy setup")
-  os.remove(temp .. "/home with spaces/.bun/bin/bun")
-  assert(not SETUP.tools.CHECK(), "installed plugin must not hide missing Bun")
-  envy.run(SETUP.tools.INSTALL())
-  os.remove(temp .. "/home with spaces/plugin-enabled")
-  assert(not SETUP.tools.CHECK(), "missing plugin must need setup")
+  os.remove(home .. "/download-fails")
+  envy.run(SETUP.tools.INSTALL(nil, work))
+  assert(SETUP.tools.CHECK(nil, work), "installed tools and plugin must satisfy work setup")
+  os.remove(home .. "/.bun/bin/bun")
+  assert(not SETUP.tools.CHECK(nil, work), "installed plugin must not hide missing Bun")
+  envy.run(SETUP.tools.INSTALL(nil, work))
+  os.remove(home .. "/plugin-enabled")
+  assert(not SETUP.tools.CHECK(nil, work), "missing plugin must need setup")
   envy.run(updater)
-  assert(SETUP.tools.CHECK(), "update must refresh the Git-source plugin")
+  assert(SETUP.tools.CHECK(nil, work), "update must refresh the Git-source plugin")
+  assert(not io.open(home .. "/plannotator-installed"), "unprofiled update must not install Plannotator")
+
+  assert(not SETUP.tools.CHECK(nil, personal), "personal setup must detect missing skills and Plannotator")
+  put(home .. "/skills-install-fails", "")
+  assert(envy.run(SETUP.tools.INSTALL(nil, personal), { capture = true, check = false }).exit_code ~= 0,
+    "failed skill installation must fail setup")
+  os.remove(home .. "/skills-install-fails")
+  envy.run(SETUP.tools.INSTALL(nil, personal))
+  assert(SETUP.tools.CHECK(nil, personal), "personal setup must install skills and Plannotator")
+  os.remove(home .. "/.agents/skills/caveman/SKILL.md")
+  assert(not SETUP.tools.CHECK(nil, personal), "one missing skill must require repair")
+  assert(SETUP.tools.CHECK(nil, work), "work setup must not require personal skills")
+  envy.run(SETUP.tools.INSTALL(nil, personal))
+  put(home .. "/plannotator-disabled", "")
+  assert(not SETUP.tools.CHECK(nil, personal), "disabled Plannotator must require setup")
+  envy.run(SETUP.tools.INSTALL(nil, personal))
+  assert(SETUP.tools.CHECK(nil, personal), "personal setup must restore the missing skill and enabled plugin")
+
+  put(home .. "/.dotfiles_profile", "personal")
+  os.remove(home .. "/plannotator-installed")
+  envy.run("DOTFILES_PROFILE=work " .. updater)
+  assert(not io.open(home .. "/plannotator-installed"), "work override must skip Plannotator")
+  envy.run(updater)
+  assert(SETUP.tools.CHECK(nil, personal), "personal update must install missing Plannotator")
+  put(home .. "/.dotfiles_profile", "work\n")
+  envy.run("DOTFILES_PROFILE=personal " .. updater)
+  assert(io.open(home .. "/plannotator-upgraded")):close()
+  put(home .. "/plannotator-upgrade-fails", "")
+  local upgrade = envy.run("DOTFILES_PROFILE=personal " .. updater, { capture = true, check = false })
+  assert(upgrade.exit_code == 1 and upgrade.stdout:find("Update completed with 1 failure(s).", 1, true),
+    "failed Plannotator upgrade must be counted")
+  envy.run(updater)
   for _, marker in ipairs({ "bun-updated", "omp-updated", "tmux-vendored", "fisher-updated" }) do
     local file = assert(io.open(temp .. "/home with spaces/" .. marker)); file:close()
   end

@@ -114,6 +114,20 @@ local SYMLINKS = {
   { source = ROOT .. "/scripts/usb",                dest = HOME .. "/bin/usb" },
 }
 
+local OMP_CONFIG = { source = ROOT .. "/ai/omp/config.yml", dest = HOME .. "/.omp/agent/config.yml" }
+if MACHINE_PROFILE == "personal" then
+  table.insert(SYMLINKS, OMP_CONFIG)
+end
+
+local RETIRED_LINKS = {
+  { source = ROOT .. "/shellrc/environment", dest = HOME .. "/.config/shell/environment" },
+  { source = ROOT .. "/shellrc/profile",     dest = HOME .. "/.profile" },
+  { source = ROOT .. "/scripts/aerospace-move", dest = HOME .. "/bin/aerospace-move" },
+}
+if MACHINE_PROFILE ~= "personal" then
+  table.insert(RETIRED_LINKS, OMP_CONFIG)
+end
+
 -- A retired .profile link is already dangling when we load the manifest.
 if PROFILE == "macos" or envy.run("test \"$(readlink \"$HOME/.bash_profile\" 2>/dev/null)\" = " ..
       quote(ROOT .. "/shellrc/bashrc"), { capture = true, quiet = true, check = false }).exit_code == 0 or envy.run([[
@@ -168,11 +182,7 @@ envy.extend(PACKAGES, { {
   setup = { "links" },
   options = {
     links = SYMLINKS,
-    retired_links = {
-      { source = ROOT .. "/shellrc/environment", dest = HOME .. "/.config/shell/environment" },
-      { source = ROOT .. "/shellrc/profile",     dest = HOME .. "/.profile" },
-      { source = ROOT .. "/scripts/aerospace-move", dest = HOME .. "/bin/aerospace-move" },
-    },
+    retired_links = RETIRED_LINKS,
   },
 } })
 
@@ -201,7 +211,7 @@ envy.extend(PACKAGES, { {
   spec = "local.omp@r0",
   source = "envy/local.omp@r0.lua",
   setup = { "tools" },
-  options = {},
+  options = { personal = MACHINE_PROFILE == "personal" },
 } })
 
 envy.extend(PACKAGES, { {

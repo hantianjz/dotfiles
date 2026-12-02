@@ -8,19 +8,38 @@ DEPENDENCIES = {
 
 -- Include fresh installations before invoking installers or the plugin manager.
 -- Bun's installer also avoids rewriting shell configuration when bun is on PATH.
-local environment = 'export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"\n'
+local environment = [[
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+set -o pipefail
+plugin_enabled() {
+  omp plugin list --json | jq -e --arg name "$1" 'any(.npm[]; .name == $name and .enabled)' >/dev/null
+}
+]]
 
-local function check()
-  return envy.run(environment .. [[
-command -v bun >/dev/null 2>&1 &&
-omp plugin list --json | jq -e '.npm[] | select(.name == "omp-ponytail-caveman" and .enabled)' >/dev/null
-]], { capture = true, quiet = true, check = false }).exit_code == 0
+local personal_tools = [[
+skills_ready() {
+  local agent_dir name
+  agent_dir="$(omp config path)" || return
+  for name in ponytail caveman; do
+    if ! test -f "$agent_dir/skills/$name/SKILL.md" &&
+       ! test -f "$HOME/.agents/skills/$name/SKILL.md"; then
+      return 1
+    fi
+  done
+}
+]]
+
+local function check(_, opts)
+  local command = "command -v bun >/dev/null && plugin_enabled omp-ponytail-caveman"
+  if opts.personal then
+    command = personal_tools .. command .. " && skills_ready && plugin_enabled @plannotator/pi-extension"
+  end
+  return envy.run(environment .. command, { capture = true, quiet = true, check = false }).exit_code == 0
 end
 
-local function install()
-  return environment .. [[
+local function install(_, opts)
+  local command = [[
 set -eu
-set -o pipefail
 if ! command -v bun >/dev/null 2>&1; then
   curl -fsSL https://bun.sh/install | BUN_INSTALL="$HOME/.bun" bash
 fi
@@ -31,8 +50,30 @@ if ! command -v omp >/dev/null 2>&1; then
     curl -fsSL https://omp.sh/install.sh | PI_INSTALL_DIR="$HOME/.local/bin" sh -s -- --binary
   fi
 fi
-omp plugin install github:phenome/omp-ponytail-caveman
+if ! plugin_enabled omp-ponytail-caveman; then
+  omp plugin install github:phenome/omp-ponytail-caveman
+fi
 ]]
+  if opts.personal then
+    command = command .. personal_tools .. [[
+if ! skills_ready; then
+  plugin_dir="$(omp plugin list --json | jq -er '.npm[] | select(.name == "omp-ponytail-caveman") | .path')"
+  bun "$plugin_dir/scripts/install-ponytail-caveman.mjs"
+  if ! skills_ready; then
+    echo "Missing Ponytail or Caveman skill after installation" >&2
+    exit 1
+  fi
+fi
+if ! plugin_enabled @plannotator/pi-extension; then
+  if omp plugin list --json | jq -e 'any(.npm[]; .name == "@plannotator/pi-extension")' >/dev/null; then
+    omp plugin enable @plannotator/pi-extension
+  else
+    omp plugin install @plannotator/pi-extension
+  fi
+fi
+]]
+  end
+  return environment .. command
 end
 
 SETUP = { tools = { CHECK = check, INSTALL = install } }

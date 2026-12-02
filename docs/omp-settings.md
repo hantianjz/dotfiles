@@ -1,18 +1,19 @@
 # Omp settings inventory
 
-Inventory date: 2026-11-07. Installed versions: omp 18.17.0, Plannotator extension 0.28.21, Ponytail/Caveman plugin 0.3.4.
-
 ## What this repository already manages
 
-- `envy/local.omp@r0.lua` installs Bun, omp, and `github:phenome/omp-ponytail-caveman`.
-- `envy.lua` links `ai/CLAUDE.md` to `~/.omp/agent/AGENTS.md` and `~/.agents/AGENTS.md`.
-- `bin/update` refreshes the Ponytail/Caveman Git plugin.
-- Plannotator installation, personal omp settings, and installed shared skills are not tracked here.
+- Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions and the `/discussion` command.
+- `personal` also links `ai/omp/config.yml`, verifies the detached Ponytail/Caveman skills, and installs `@plannotator/pi-extension`. Run `/restart` in OMP after installation or upgrade.
+- `bin/update` refreshes Ponytail/Caveman on both profiles and installs or upgrades Plannotator on `personal`. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
 - Repository-local `.omp/*` is ignored. The global `~/.omp` directory is outside this checkout.
+
+Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt the personal config, merge desired portable settings into `ai/omp/config.yml`, move the local file to a private backup, and rerun `./setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
+
+Switching to `work` removes the managed personal config symlink, not a local config file or installed plugins. Plannotator installs for the OS user, not for an OMP named profile. Use separate OS users if the plugin must not load in work sessions on the same machine.
 
 ## Backup and restore
 
-`bin/omp-backup` invokes **uv directly** through `#!/usr/bin/env -S uv run --script`. PEP 723 metadata declares Python >=3.11 and no Python package dependencies. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on both machines and put it on `PATH`; uv selects or downloads a compatible Python. Initial Python provisioning can need network access. Repository setup does not install uv, and this change does not modify `bin/update`.
+`bin/omp-backup` invokes **uv directly** through `#!/usr/bin/env -S uv run --script`. PEP 723 metadata declares Python >=3.11 and no Python package dependencies. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on both machines and put it on `PATH`; uv selects or downloads a compatible Python. Initial Python provisioning can need network access. Repository setup does not install uv.
 
 On the source machine, from this checkout:
 
@@ -70,18 +71,16 @@ Paths below are relative to the home directory. Keep repository-owned symlinks m
 
 | Path | Purpose | Backup treatment |
 | --- | --- | --- |
-| `.omp/agent/config.yml` | Written global omp settings: models, thinking, theme, Vim, tools, memory backend, browser relay, updates | Include |
-| `.omp/agent/AGENTS.md` | Symlink to this checkout's `ai/CLAUDE.md` | Recreate with `./setup`; preserve the checkout separately, including uncommitted instruction changes |
-| `.omp/plugins/package.json` | Both plugin installation sources | Include |
-| `.omp/plugins/bun.lock` | Exact dependency resolution, including Ponytail Git revision `51319d4` | Include; rebuild dependencies on the target OS |
-| `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include; both plugins currently enabled |
+| `.omp/agent/config.yml` | Global OMP preferences | Include only if not linked to this checkout |
+| `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./setup`; include local, unmanaged files |
+| `.omp/plugins/package.json` | Installed plugin sources | Include |
+| `.omp/plugins/bun.lock` | Exact plugin resolutions | Include; rebuild dependencies on the target OS |
+| `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include |
 | `.agents/skills/` | Shared installed skills used by omp and Ponytail/Caveman | Exclude; reinstall through existing sources |
 | `.agents/.skill-lock.json` | Sources for seven public skill installations | Exclude; managed by the skill installer |
 | `.agents/skills.yaml` | Legacy skill-manager metadata | Exclude |
 | `.agents/personal-skills/hjz-linear-to-pr/` | Original personal skill source | Exclude; retain the existing personal skill installation workflow |
 | `.plannotator/config.json` | Server-persisted Plannotator preferences | Include; private, potentially credential-bearing |
-
-Current Plannotator file preferences: system theme, `plannotator` light/dark palettes, default terminal agent `codex`, semantic diff enabled, call flow disabled.
 
 Two shared skill links are broken:
 
@@ -92,7 +91,7 @@ The target directories are absent. These links are outside backup scope and rema
 
 ## Optional configuration locations
 
-These were absent from the inspected installation. Include them if created later:
+The private backup includes these paths when present (except skill directories):
 
 - `.omp/agent/ponytail-caveman.json`: global plugin mode defaults.
 - `.omp/agent/agents/`, `commands/`, `themes/`: user customization directories. Skill directories (`skills/`, `managed-skills/`) are excluded.
@@ -101,7 +100,7 @@ These were absent from the inspected installation. Include them if created later
 - `.plannotator/guide-instructions.md`: standing Guided Review instructions.
 - `.plannotator/hooks/compound/enterplanmode-improve-hook.txt`: improvement hook. Legacy fallback: `.plannotator/compound/enterplanmode-improve-hook.txt`.
 
-No named omp profiles, custom model/keybinding/MCP files, or user commands/agents were found. The existing `.pi/agent/settings.json`, `.pi/agent/extensions/`, and `.pi/agent/skills/` belong to standalone Pi; do not confuse them with omp's active agent directory. The Plannotator phase override above is an exception because the extension explicitly uses that location.
+Standalone Pi's settings, extensions, and skills are separate from OMP. The `.pi/agent/plannotator.json` phase override is an exception because the extension explicitly uses that location.
 
 ## Plannotator browser preferences
 
@@ -149,7 +148,7 @@ Configuration is not necessarily secret-free. Plannotator supports a plaintext `
 
 ## Plugin reconstruction
 
-Install omp and Bun for the target OS before restoring preferences. This repository's setup handles both, but installs only the Ponytail plugin by default.
+Run `./setup` before restoring preferences. Both profiles install Ponytail/Caveman; `personal` also installs Plannotator. Use the lock files only to restore additional plugins or recover the exact saved versions.
 
 Preserve the plugin manifests and Bun lock together, then reconstruct dependencies on the destination:
 
@@ -159,7 +158,7 @@ omp plugin list --json
 omp plugin doctor
 ```
 
-Do not transfer macOS `node_modules` to Linux. Plannotator dependencies include native modules. Plugin installation can execute lifecycle scripts; restore only trusted backups. Ponytail's existing skill installer needs Node plus `bunx` or `npx` and network access. Third-party skills continue to come from their original installers; personal repository skills continue to use `ai/skills/` and Envy links. No skill contents or installer metadata travel in the archive.
+Do not transfer macOS `node_modules` to Linux. Plannotator dependencies include native modules. Plugin installation can execute lifecycle scripts; restore only trusted backups. Personal setup runs the Ponytail/Caveman plugin's skill installer with Bun if either required skill is missing. No skill contents or installer metadata travel in the archive.
 
 The Neovim OMP bridge also needs its companion extension. Run `omp plugin install omp.nvim` on each machine that uses the bridge. Restart Neovim and start a fresh `omp` terminal in the same working directory. Run `:checkhealth omp` from Neovim to check the connection.
 

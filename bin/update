@@ -68,6 +68,13 @@ else
   skip
 fi
 
+update_plannotator() {
+  local plugins action
+  plugins="$(omp plugin list --json)" || return
+  action="$(jq -r 'if any(.npm[]; .name == "@plannotator/pi-extension") then "upgrade" else "install" end' <<< "$plugins")" || return
+  omp plugin "$action" @plannotator/pi-extension
+}
+
 if command -v omp >/dev/null 2>&1; then
   if [[ "$PACKAGE_MANAGER" != brew ]]; then
     section "Updating omp"
@@ -76,6 +83,13 @@ if command -v omp >/dev/null 2>&1; then
   section "Updating omp plugins"
   # Git-source plugins refresh through install; --plugins only upgrades marketplaces.
   run omp plugin install github:phenome/omp-ponytail-caveman
+  omp_profile="${DOTFILES_PROFILE:-}"
+  if [[ -z "$omp_profile" && -r "$HOME/.dotfiles_profile" ]]; then
+    IFS= read -r omp_profile < "$HOME/.dotfiles_profile" || true
+  fi
+  if [[ "$omp_profile" == personal ]]; then
+    run update_plannotator
+  fi
 else
   section "omp"
   skip

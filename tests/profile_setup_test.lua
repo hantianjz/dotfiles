@@ -86,12 +86,15 @@ end
 
 local destinations = { "/.claude/CLAUDE.md", "/.codex/AGENTS.md", "/.agents/AGENTS.md", "/.omp/agent/AGENTS.md" }
 local agent_home = temp .. "/agent home"
+local omp_config = agent_home .. "/.omp/agent/config.yml"
 run("mkdir -p " .. quote(agent_home))
 for _, scenario in ipairs({
   { expected = "/ai/CLAUDE.md" },
   { saved = "work", expected = "/ai/work/AGENTS.md" },
-  { saved = "work", override = "personal", expected = "/ai/CLAUDE.md" },
+  { saved = "work", override = "personal", expected = "/ai/CLAUDE.md", personal = true },
   { saved = "personal", override = "work", expected = "/ai/work/AGENTS.md" },
+  { saved = "personal", expected = "/ai/CLAUDE.md", personal = true, local_config = true },
+  { saved = "work", expected = "/ai/work/AGENTS.md", local_config = true },
 }) do
   if scenario.saved then
     local marker = assert(io.open(agent_home .. "/.dotfiles_profile", "w"))
@@ -115,6 +118,11 @@ for _, scenario in ipairs({
       import = function() return { PACKAGES = {} } end,
     }, { __index = envy }),
   }, { __index = _G })
+  if scenario.local_config then
+    local file = assert(io.open(omp_config, "w"))
+    assert(file:write("tui:\n  vimMode: false\n"))
+    assert(file:close())
+  end
   assert(loadfile(root .. "/envy.lua", "t", manifest))()
   local function has_swift_recipe()
     for _, package in ipairs(manifest.PACKAGES) do
@@ -124,22 +132,28 @@ for _, scenario in ipairs({
   end
   assert(has_swift_recipe() == (scenario.expected == "/ai/work/AGENTS.md"),
     "only work macOS should require Swift")
-  local links = {}
+  local links, retired_links = {}, {}
   local display_link
   for _, package in ipairs(manifest.PACKAGES) do
     if package.spec == "local.symlink@r0" then
       for _, link in ipairs(package.options.links) do
         if link.dest == agent_home .. "/.config/aerospace/work-displays.swift" then display_link = link end
+        if link.dest == omp_config then table.insert(links, link) end
         for _, destination in ipairs(destinations) do
           if link.dest == agent_home .. destination then table.insert(links, link) end
         end
       end
+      for _, link in ipairs(package.options.retired_links) do
+        if link.dest == omp_config then table.insert(retired_links, link) end
+      end
+    elseif package.spec == "local.omp@r0" then
+      assert(package.options.personal == (scenario.personal == true), "only personal enables the extra OMP setup")
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
-  assert(#links == #destinations, "all four agent tools must receive profile instructions")
+  assert(#links == #destinations + (scenario.personal and 1 or 0), "profile must select the expected agent links")
   dofile(root .. "/envy/local.symlink@r0.lua")
-  local link_opts = { links = links }
+  local link_opts = { links = links, retired_links = retired_links }
   assert(not SETUP.links.CHECK(nil, link_opts), "profile changes must update agent links")
   run(SETUP.links.INSTALL(nil, link_opts))
   assert(SETUP.links.CHECK(nil, link_opts), "agent links must converge")
@@ -155,6 +169,17 @@ for _, scenario in ipairs({
         assert(link.dest ~= display_link.dest, "Linux must not link the AeroSpace listener")
       end
     end
+  end
+  if scenario.local_config then
+    run("test ! -L " .. quote(omp_config))
+    local file = assert(io.open(omp_config))
+    assert(file:read("*a") == "tui:\n  vimMode: false\n", "setup must preserve a local config")
+    file:close()
+  elseif scenario.personal then
+    assert(run("readlink " .. quote(omp_config)).stdout == root .. "/ai/omp/config.yml\n")
+    run("cmp " .. quote(root .. "/ai/omp/config.yml") .. " " .. quote(omp_config))
+  else
+    run("test ! -e " .. quote(omp_config) .. " && test ! -L " .. quote(omp_config))
   end
 end
 
