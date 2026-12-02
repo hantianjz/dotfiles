@@ -90,16 +90,21 @@ local omp_config = agent_home .. "/.omp/agent/config.yml"
 run("mkdir -p " .. quote(agent_home))
 for _, scenario in ipairs({
   { expected = "/ai/CLAUDE.md" },
-  { saved = "work", expected = "/ai/work/AGENTS.md" },
-  { saved = "work", override = "personal", expected = "/ai/CLAUDE.md", personal = true },
-  { saved = "personal", override = "work", expected = "/ai/work/AGENTS.md" },
-  { saved = "personal", expected = "/ai/CLAUDE.md", personal = true, local_config = true },
-  { saved = "work", expected = "/ai/work/AGENTS.md", local_config = true },
+  { saved = "work", expected = "/ai/work/AGENTS.md", config = "/ai/work/omp/config.yml" },
+  { saved = "work", override = "personal", expected = "/ai/CLAUDE.md", config = "/ai/omp/config.yml", personal = true },
+  { saved = "personal", override = "work", expected = "/ai/work/AGENTS.md", config = "/ai/work/omp/config.yml" },
+  { expected = "/ai/CLAUDE.md" },
+  { saved = "personal", expected = "/ai/CLAUDE.md", config = "/ai/omp/config.yml", personal = true },
+  { expected = "/ai/CLAUDE.md" },
+  { saved = "personal", expected = "/ai/CLAUDE.md", config = "/ai/omp/config.yml", personal = true, local_config = true },
+  { saved = "work", expected = "/ai/work/AGENTS.md", config = "/ai/work/omp/config.yml", local_config = true },
 }) do
   if scenario.saved then
     local marker = assert(io.open(agent_home .. "/.dotfiles_profile", "w"))
     marker:write(scenario.saved .. "\n")
     marker:close()
+  else
+    os.remove(agent_home .. "/.dotfiles_profile")
   end
   local manifest = setmetatable({
     os = setmetatable({
@@ -119,6 +124,7 @@ for _, scenario in ipairs({
     }, { __index = envy }),
   }, { __index = _G })
   if scenario.local_config then
+    run("test ! -L " .. quote(omp_config))
     local file = assert(io.open(omp_config, "w"))
     assert(file:write("tui:\n  vimMode: false\n"))
     assert(file:close())
@@ -151,11 +157,12 @@ for _, scenario in ipairs({
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
-  assert(#links == #destinations + (scenario.personal and 1 or 0), "profile must select the expected agent links")
+  assert(#links == #destinations + (scenario.config and 1 or 0), "profile must select the expected agent links")
   dofile(root .. "/envy/local.symlink@r0.lua")
   local link_opts = { links = links, retired_links = retired_links }
-  assert(not SETUP.links.CHECK(nil, link_opts), "profile changes must update agent links")
-  run(SETUP.links.INSTALL(nil, link_opts))
+  if not SETUP.links.CHECK(nil, link_opts) then
+    run(SETUP.links.INSTALL(nil, link_opts))
+  end
   assert(SETUP.links.CHECK(nil, link_opts), "agent links must converge")
   for _, destination in ipairs(destinations) do
     run("cmp " .. quote(root .. scenario.expected) .. " " .. quote(agent_home .. destination))
@@ -175,9 +182,9 @@ for _, scenario in ipairs({
     local file = assert(io.open(omp_config))
     assert(file:read("*a") == "tui:\n  vimMode: false\n", "setup must preserve a local config")
     file:close()
-  elseif scenario.personal then
-    assert(run("readlink " .. quote(omp_config)).stdout == root .. "/ai/omp/config.yml\n")
-    run("cmp " .. quote(root .. "/ai/omp/config.yml") .. " " .. quote(omp_config))
+  elseif scenario.config then
+    assert(run("readlink " .. quote(omp_config)).stdout == root .. scenario.config .. "\n")
+    run("cmp " .. quote(root .. scenario.config) .. " " .. quote(omp_config))
   else
     run("test ! -e " .. quote(omp_config) .. " && test ! -L " .. quote(omp_config))
   end

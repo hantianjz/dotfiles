@@ -3,13 +3,14 @@
 ## What this repository already manages
 
 - Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions and the `/discussion` command.
-- `personal` also links `ai/omp/config.yml`, verifies the detached Ponytail/Caveman skills, and installs `@plannotator/pi-extension`. Run `/restart` in OMP after installation or upgrade.
+- `personal` links `ai/omp/config.yml`; `work` links `ai/work/omp/config.yml`. Without a selected profile, setup leaves local preferences unmanaged.
+- Only `personal` verifies the detached Ponytail/Caveman skills and installs `@plannotator/pi-extension`. Run `/restart` in OMP after installation or upgrade.
 - `bin/update` refreshes Ponytail/Caveman on both profiles and installs or upgrades Plannotator on `personal`. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
 - Repository-local `.omp/*` is ignored. The global `~/.omp` directory is outside this checkout.
 
-Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt the personal config, merge desired portable settings into `ai/omp/config.yml`, move the local file to a private backup, and rerun `./setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
+Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt managed preferences, merge desired portable settings into the selected profile's tracked file, move the local file to a private backup, and rerun `./setup --profile work` or `./setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
 
-Switching to `work` removes the managed personal config symlink, not a local config file or installed plugins. Plannotator installs for the OS user, not for an OMP named profile. Use separate OS users if the plugin must not load in work sessions on the same machine.
+Switching profiles retargets the managed config symlink without changing installed plugins. Plannotator installs for the OS user, not for an OMP named profile. Use separate OS users if the plugin must not load in work sessions on the same machine.
 
 ## Backup and restore
 

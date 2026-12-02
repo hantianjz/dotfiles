@@ -46,7 +46,7 @@ APT and Pacman are expected to be provided by their operating systems. Setup may
 
 Setup also installs [Bun](https://bun.sh) and [Oh My Pi](https://omp.sh), then enables `github:phenome/omp-ponytail-caveman`. Existing executables are reused. On macOS, fresh omp installs use `brew install can1357/tap/omp`; Linux uses the upstream installer in `~/.local/bin`. Bun installs in `~/.bun/bin`. Both user directories are available in Bash and Fish.
 
-The `personal` profile also links OMP preferences from `ai/omp/config.yml`, verifies Ponytail/Caveman skills, and installs [Plannotator](https://github.com/backnotprop/plannotator/tree/main/apps/pi-extension#oh-my-pi-omp). See [OMP configuration](docs/omp-settings.md) for adoption and profile switching.
+Both `personal` and `work` link profile-specific OMP preferences. Only `personal` verifies Ponytail/Caveman skills and installs [Plannotator](https://github.com/backnotprop/plannotator/tree/main/apps/pi-extension#oh-my-pi-omp). See [OMP configuration](docs/omp-settings.md) for adoption and profile switching.
 
 Neovim runs Bash, JSON, TypeScript/JavaScript, and Pyright language servers with Bun, without Node.js or npm. Setup installs their packages globally in `~/.bun`; Mason manages the other servers. Rerun `./setup` on an existing installation, then restart Neovim. Keep TypeScript below version 7 for `typescript-language-server`.
 
