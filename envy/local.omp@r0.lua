@@ -32,7 +32,10 @@ skills_ready() {
 local function check(_, opts)
   local command = "command -v bun >/dev/null && plugin_enabled omp-ponytail-caveman"
   if opts.personal then
-    command = personal_tools .. command .. " && skills_ready && plugin_enabled @plannotator/pi-extension"
+    command = personal_tools .. command .. " && skills_ready"
+  end
+  if opts.plannotator then
+    command = command .. " && plugin_enabled @plannotator/pi-extension"
   end
   return envy.run(environment .. command, { capture = true, quiet = true, check = false }).exit_code == 0
 end
@@ -64,6 +67,10 @@ if ! skills_ready; then
     exit 1
   fi
 fi
+]]
+  end
+  if opts.plannotator then
+    command = command .. [[
 if ! plugin_enabled @plannotator/pi-extension; then
   if omp plugin list --json | jq -e 'any(.npm[]; .name == "@plannotator/pi-extension")' >/dev/null; then
     omp plugin enable @plannotator/pi-extension

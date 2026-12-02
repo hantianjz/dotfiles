@@ -154,6 +154,7 @@ for _, scenario in ipairs({
       end
     elseif package.spec == "local.omp@r0" then
       assert(package.options.personal == (scenario.personal == true), "only personal enables the extra OMP setup")
+      assert(package.options.plannotator == (scenario.config ~= nil), "both profiles manage Plannotator")
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")

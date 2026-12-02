@@ -11,7 +11,7 @@ local temp = run("mktemp -d /tmp/omp-setup-test.XXXXXX", { capture = true }).std
 local ok, failure = pcall(function()
   run("mkdir -p " .. quote(temp .. "/bin") .. " " .. quote(temp .. "/home with spaces"))
   local home = temp .. "/home with spaces"
-  local work, personal = { personal = false }, { personal = true }
+  local work, personal = { plannotator = true }, { personal = true, plannotator = true }
   for _, command in ipairs({ "bash", "sh", "cat", "cp", "chmod", "mkdir", "dirname", "jq", "rm" }) do
     local binary = run("command -v " .. command, { capture = true }).stdout:gsub("%s+$", "")
     run("ln -s " .. quote(binary) .. " " .. quote(temp .. "/bin/" .. command))
@@ -145,6 +145,7 @@ set -eu
     "failed downloads must fail setup")
   os.remove(home .. "/download-fails")
   envy.run(SETUP.tools.INSTALL(nil, work))
+  assert(io.open(home .. "/plannotator-installed")):close()
   assert(SETUP.tools.CHECK(nil, work), "installed tools and plugin must satisfy work setup")
   os.remove(home .. "/.bun/bin/bun")
   assert(not SETUP.tools.CHECK(nil, work), "installed plugin must not hide missing Bun")
@@ -153,7 +154,15 @@ set -eu
   assert(not SETUP.tools.CHECK(nil, work), "missing plugin must need setup")
   envy.run(updater)
   assert(SETUP.tools.CHECK(nil, work), "update must refresh the Git-source plugin")
+  os.remove(home .. "/plannotator-installed")
+  envy.run(updater)
   assert(not io.open(home .. "/plannotator-installed"), "unprofiled update must not install Plannotator")
+  assert(not SETUP.tools.CHECK(nil, work), "work setup must detect missing Plannotator")
+  envy.run(SETUP.tools.INSTALL(nil, work))
+  put(home .. "/plannotator-disabled", "")
+  assert(not SETUP.tools.CHECK(nil, work), "work setup must detect disabled Plannotator")
+  envy.run(SETUP.tools.INSTALL(nil, work))
+  assert(SETUP.tools.CHECK(nil, work), "work setup must re-enable Plannotator")
 
   assert(not SETUP.tools.CHECK(nil, personal), "personal setup must detect missing skills and Plannotator")
   put(home .. "/skills-install-fails", "")
@@ -171,19 +180,22 @@ set -eu
   envy.run(SETUP.tools.INSTALL(nil, personal))
   assert(SETUP.tools.CHECK(nil, personal), "personal setup must restore the missing skill and enabled plugin")
 
-  put(home .. "/.dotfiles_profile", "personal")
+  put(home .. "/.dotfiles_profile", "work")
   os.remove(home .. "/plannotator-installed")
-  envy.run("DOTFILES_PROFILE=work " .. updater)
-  assert(not io.open(home .. "/plannotator-installed"), "work override must skip Plannotator")
+  envy.run(updater)
+  assert(SETUP.tools.CHECK(nil, work), "work update must install missing Plannotator")
+  os.remove(home .. "/plannotator-installed")
+  put(home .. "/.dotfiles_profile", "personal")
   envy.run(updater)
   assert(SETUP.tools.CHECK(nil, personal), "personal update must install missing Plannotator")
-  put(home .. "/.dotfiles_profile", "work\n")
-  envy.run("DOTFILES_PROFILE=personal " .. updater)
+  put(home .. "/.dotfiles_profile", "personal\n")
+  envy.run("DOTFILES_PROFILE=work " .. updater)
   assert(io.open(home .. "/plannotator-upgraded")):close()
   put(home .. "/plannotator-upgrade-fails", "")
   local upgrade = envy.run("DOTFILES_PROFILE=personal " .. updater, { capture = true, check = false })
   assert(upgrade.exit_code == 1 and upgrade.stdout:find("Update completed with 1 failure(s).", 1, true),
     "failed Plannotator upgrade must be counted")
+  os.remove(home .. "/plannotator-upgrade-fails")
   envy.run(updater)
   for _, marker in ipairs({ "bun-updated", "omp-updated", "tmux-vendored", "fisher-updated" }) do
     local file = assert(io.open(temp .. "/home with spaces/" .. marker)); file:close()

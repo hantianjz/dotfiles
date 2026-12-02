@@ -46,7 +46,7 @@ APT and Pacman are expected to be provided by their operating systems. Setup may
 
 Setup also installs [Bun](https://bun.sh) and [Oh My Pi](https://omp.sh), then enables `github:phenome/omp-ponytail-caveman`. Existing executables are reused. On macOS, fresh omp installs use `brew install can1357/tap/omp`; Linux uses the upstream installer in `~/.local/bin`. Bun installs in `~/.bun/bin`. Both user directories are available in Bash and Fish.
 
-Both `personal` and `work` link profile-specific OMP preferences. Only `personal` verifies Ponytail/Caveman skills and installs [Plannotator](https://github.com/backnotprop/plannotator/tree/main/apps/pi-extension#oh-my-pi-omp). See [OMP configuration](docs/omp-settings.md) for adoption and profile switching.
+Both `personal` and `work` link profile-specific OMP preferences and install [Plannotator](https://github.com/backnotprop/plannotator/tree/main/apps/pi-extension#oh-my-pi-omp). Only `personal` verifies Ponytail/Caveman skills. See [OMP configuration](docs/omp-settings.md) for adoption and profile switching.
 
 Neovim runs Bash, JSON, TypeScript/JavaScript, and Pyright language servers with Bun, without Node.js or npm. Setup installs their packages globally in `~/.bun`; Mason manages the other servers. Rerun `./setup` on an existing installation, then restart Neovim. Keep TypeScript below version 7 for `typescript-language-server`.
 
@@ -111,7 +111,7 @@ Tmux's theme stays pinned to v2.3.2, and all eight plugin revisions live in `env
 
 Native-manager selection follows `envy/platform.lua`: Homebrew on macOS; on Linux, Pacman first, otherwise APT only when both `apt-get` and `dpkg-query` are available. If no supported manager is available, native updates are skipped. Yazi's `.deb` and `cargo-binstall` run only when APT is selected. Scoped Envy installs retain the declared Yazi release pin; Ubuntu's six other Rust CLIs follow upstream releases.
 
-On macOS, Homebrew upgrades omp; the updater does not run `omp update`. On Linux, the updater runs `omp update`. The Ponytail/Caveman Git plugin refreshes on all profiles. For `personal`, the updater also installs or upgrades Plannotator. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
+On macOS, Homebrew upgrades omp; the updater does not run `omp update`. On Linux, the updater runs `omp update`. The Ponytail/Caveman Git plugin refreshes on all profiles. For `personal` and `work`, the updater also installs or upgrades Plannotator. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
 
 Ghostty follows native package updates through Homebrew on macOS, APT on Ubuntu 26.04 or newer, and Pacman on Arch.
 

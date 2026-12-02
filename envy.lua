@@ -211,7 +211,7 @@ envy.extend(PACKAGES, { {
   spec = "local.omp@r0",
   source = "envy/local.omp@r0.lua",
   setup = { "tools" },
-  options = { personal = MACHINE_PROFILE == "personal" },
+  options = { personal = MACHINE_PROFILE == "personal", plannotator = MACHINE_PROFILE ~= nil },
 } })
 
 envy.extend(PACKAGES, { {

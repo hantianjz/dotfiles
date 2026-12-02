@@ -4,8 +4,8 @@
 
 - Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions and the `/discussion` command.
 - `personal` links `ai/omp/config.yml`; `work` links `ai/work/omp/config.yml`. Without a selected profile, setup leaves local preferences unmanaged.
-- Only `personal` verifies the detached Ponytail/Caveman skills and installs `@plannotator/pi-extension`. Run `/restart` in OMP after installation or upgrade.
-- `bin/update` refreshes Ponytail/Caveman on both profiles and installs or upgrades Plannotator on `personal`. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
+- Both profiles install `@plannotator/pi-extension`. Only `personal` verifies the detached Ponytail/Caveman skills. Run `/restart` in OMP after installing or upgrading the plugin.
+- `bin/update` refreshes Ponytail/Caveman and installs or upgrades Plannotator on both profiles. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
 - Repository-local `.omp/*` is ignored. The global `~/.omp` directory is outside this checkout.
 
 Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt managed preferences, merge desired portable settings into the selected profile's tracked file, move the local file to a private backup, and rerun `./setup --profile work` or `./setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
@@ -149,7 +149,7 @@ Configuration is not necessarily secret-free. Plannotator supports a plaintext `
 
 ## Plugin reconstruction
 
-Run `./setup` before restoring preferences. Both profiles install Ponytail/Caveman; `personal` also installs Plannotator. Use the lock files only to restore additional plugins or recover the exact saved versions.
+Run `./setup` before restoring preferences. Both profiles install Ponytail/Caveman and Plannotator. Use the lock files only to restore additional plugins or recover the exact saved versions.
 
 Preserve the plugin manifests and Bun lock together, then reconstruct dependencies on the destination:
 

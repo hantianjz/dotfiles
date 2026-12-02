@@ -87,7 +87,7 @@ if command -v omp >/dev/null 2>&1; then
   if [[ -z "$omp_profile" && -r "$HOME/.dotfiles_profile" ]]; then
     IFS= read -r omp_profile < "$HOME/.dotfiles_profile" || true
   fi
-  if [[ "$omp_profile" == personal ]]; then
+  if [[ "$omp_profile" == personal || "$omp_profile" == work ]]; then
     run update_plannotator
   fi
 else
