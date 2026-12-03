@@ -24,18 +24,18 @@ Fisher owns its generated manager files and installs every plugin in `fish/fish_
 
 ## Fresh install
 
-Clone the repository and run:
+Clone the repository and run from its root:
 
 ```sh
-./setup
+./bin/setup
 ```
 
 The setup script asks for a machine profile on the first full sync, stores it in `~/.dotfiles_profile`, bootstraps Homebrew when it is missing on macOS, downloads the pinned Envy release, and syncs the complete manifest. Extra arguments are forwarded to `envy sync`.
 For non-interactive setup, pass the profile explicitly:
 
 ```sh
-./setup --profile work
-./setup --profile personal
+./bin/setup --profile work
+./bin/setup --profile personal
 ```
 
 The `work` profile writes `user.email = hjz@block.xyz` to `~/.gitconfig_local`; the `personal` profile writes `user.email = hjz@hackjumpzero.ca`. Other settings in `~/.gitconfig_local` are preserved.
@@ -48,7 +48,7 @@ Setup also installs [Bun](https://bun.sh) and [Oh My Pi](https://omp.sh), then e
 
 Both `personal` and `work` link profile-specific OMP preferences and install [Plannotator](https://github.com/backnotprop/plannotator/tree/main/apps/pi-extension#oh-my-pi-omp). Only `personal` verifies Ponytail/Caveman skills. See [OMP configuration](docs/omp-settings.md) for adoption and profile switching.
 
-Neovim runs Bash, JSON, TypeScript/JavaScript, and Pyright language servers with Bun, without Node.js or npm. Setup installs their packages globally in `~/.bun`; Mason manages the other servers. Rerun `./setup` on an existing installation, then restart Neovim. Keep TypeScript below version 7 for `typescript-language-server`.
+Neovim runs Bash, JSON, TypeScript/JavaScript, and Pyright language servers with Bun, without Node.js or npm. Setup installs their packages globally in `~/.bun`; Mason manages the other servers. Rerun `./bin/setup` on an existing installation, then restart Neovim. Keep TypeScript below version 7 for `typescript-language-server`.
 
 Setup links `ai/work/AGENTS.md` for the `work` profile and `ai/CLAUDE.md` for the `personal` profile as the shared instruction file for Claude Code, Codex, agents-compatible tools, and omp:
 
@@ -75,7 +75,7 @@ Press `Ctrl+a` then `[` to enter copy mode. Press `v` to start selection and `y`
 
 In Rex, `Ctrl+h/j/k/l` moves left/down/up/right. From a shell it focuses a Rex pane. With Neovim in the foreground, it moves between Neovim windows in any mode first, then focuses a Rex pane at the edge. Focus does not wrap. This uses local Lua, not a Neovim plugin. Run `rex config reload` after changing Rex configuration. Restart Neovim after changing Neovim configuration. macOS shortcuts and Rex's Change Shortcut overrides are separate. Rex installation is separate.
 
-If an older setup accidentally created a link inside an existing destination directory, the warning identifies the possible nested link. Remove or relocate that content manually before running `./setup` again.
+If an older setup accidentally created a link inside an existing destination directory, the warning identifies the possible nested link. Remove or relocate that content manually before running `./bin/setup` again.
 
 All eight tmux repositories are commit-pinned in `envy/tmux.lua`, using the first-party GitHub helper with Envy 0.5.1. Envy vendors them into `.envy/tmux/<name>/<name>`; managed links expose them at `config/tmux/plugins/<name>`. TPM only loads installed plugins; Envy owns acquisition and updates.
 
@@ -88,12 +88,12 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/) on `PATH`, th
 ```sh
 ./bin/omp-backup inventory
 ./bin/omp-backup backup "$HOME/omp-settings.tar.gz"
-# On the target machine, after installing uv and running ./setup:
+# On the target machine, after installing uv and running ./bin/setup:
 ./bin/omp-backup restore "$HOME/omp-settings.tar.gz" --dry-run
 ./bin/omp-backup restore "$HOME/omp-settings.tar.gz"
 ```
 
-The private archive includes omp settings, plugin manifests, and Plannotator configuration. Skills and skill-manager metadata are excluded; reinstall skills through their existing installers and preserve their source separately. `./setup` only links personal skills already present in `ai/skills/`, which is currently empty. Restore preserves dotfiles-managed links and refuses differing existing files unless `--replace` is supplied; replacement saves originals. Credentials, conversations, caches, and installed dependencies are excluded. Rebuild plugin dependencies for the target OS and authenticate separately.
+The private archive includes omp settings, plugin manifests, and Plannotator configuration. Skills and skill-manager metadata are excluded; reinstall skills through their existing installers and preserve their source separately. `./bin/setup` only links personal skills already present in `ai/skills/`, which is currently empty. Restore preserves dotfiles-managed links and refuses differing existing files unless `--replace` is supplied; replacement saves originals. Credentials, conversations, caches, and installed dependencies are excluded. Rebuild plugin dependencies for the target OS and authenticate separately.
 
 See [the configuration inventory and migration guide](docs/omp-settings.md) for exact coverage, recovery, Linux prerequisites, and the manual checklist for browser-only Plannotator preferences.
 

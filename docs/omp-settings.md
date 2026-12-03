@@ -9,11 +9,11 @@
 - `bin/update` refreshes Ponytail/Caveman and installs or upgrades the Plannotator extension on both profiles. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
 - Repository-local `.omp/*` is ignored. The global `~/.omp` directory is outside this checkout.
 
-Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt managed preferences, merge desired portable settings into the selected profile's tracked file, move the local file to a private backup, and rerun `./setup --profile work` or `./setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
+Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt managed preferences, merge desired portable settings into the selected profile's tracked file, move the local file to a private backup, and rerun `./bin/setup --profile work` or `./bin/setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
 
 Switching profiles retargets the managed config symlink without changing installed plugins. Plannotator installs for the OS user, not for an OMP named profile. Use separate OS users if the plugin must not load in work sessions on the same machine.
 
-On a new work machine, run `./setup --profile work`, then open the Inbox once:
+On a new work machine, run `./bin/setup --profile work`, then open the Inbox once:
 
 ```fish
 PLANNOTATOR_INBOX_CONNECT=0 plannotator inbox --open
@@ -46,7 +46,7 @@ Rex calls a tab a window and its terminal pane a block. `-s "$REX_BLOCK"` target
 
 To inspect native Omp subagents, open Agent Hub with `Alt+A` or `Ctrl+S`. Press `/` to filter by agent name, `Enter` to focus the selected agent, and `Esc` from an empty editor to return to the main conversation without interrupting work. Focusing a parked or killed agent revives it. Both tracked Omp profiles enable live subagent previews.
 
-After `./setup` and `/restart`, run `/rex-watch` from the main Omp session inside Rex. Filter by task or agent name, then choose a saved subagent. New viewers open without changing focus. They share one **Rex Watch** tab per Rex session. Selecting an already open agent focuses its pane. Close or reopen individual panes using normal Rex controls and `/rex-watch`.
+After `./bin/setup` and `/restart`, run `/rex-watch` from the main Omp session inside Rex. Filter by task or agent name, then choose a saved subagent. New viewers open without changing focus. They share one **Rex Watch** tab per Rex session. Selecting an already open agent focuses its pane. Close or reopen individual panes using normal Rex controls and `/rex-watch`.
 
 Rex Watch shows recent saved assistant messages and tool activity, not token streaming or raw tool results. A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
 
@@ -69,7 +69,7 @@ On the destination machine:
 
 ```sh
 # Install uv separately, then use this repository's setup for omp, Bun, and links.
-./setup
+./bin/setup
 ./bin/omp-backup restore "$HOME/omp-settings.tar.gz" --dry-run
 ./bin/omp-backup restore "$HOME/omp-settings.tar.gz"
 ```
@@ -80,7 +80,7 @@ Dry-run lists planned changes and conflicts without changing files. A normal res
 ./bin/omp-backup restore "$HOME/omp-settings.tar.gz" --replace
 ```
 
-Replacement moves displaced originals into a private `~/omp-before-restore-*` directory and prints its path. It does not delete unrelated files. Identical files and dotfiles-managed links remain unchanged. Newly restored regular files use mode `0600`; executable support scripts use `0700`. Dotfiles-owned links are skipped so `./setup` retains ownership. A real, nonlinked `.omp/agent/AGENTS.md` is included.
+Replacement moves displaced originals into a private `~/omp-before-restore-*` directory and prints its path. It does not delete unrelated files. Identical files and dotfiles-managed links remain unchanged. Newly restored regular files use mode `0600`; executable support scripts use `0700`. Dotfiles-owned links are skipped so `./bin/setup` retains ownership. A real, nonlinked `.omp/agent/AGENTS.md` is included.
 
 Archives contain only allowlisted home-relative regular files. Restore rejects links, traversal, unexpected archive paths, duplicate entries, and linked destination parents. It validates archive contents and destination conflicts before writing; it does not provide a transaction across every file if a later filesystem operation fails. Original displaced files remain available at the printed recovery path.
 
@@ -104,18 +104,18 @@ sq agents skills add "$HOME/.agents/personal-skills/hjz-linear-to-pr"
 
 The target needs `sq agents skills` installed and access to the skill source; neither comes from the omp archive. The CLI's `add --help` confirms that local-path installation does not contact GitHub.
 
-For skills already maintained in this dotfiles repository, `envy.lua` links `ai/skills/<name>/` into `~/.agents/skills/` and `~/.claude/skills/` through `./setup` or `./bin/envy sync`. The inspected `ai/skills` directory is empty, so setup currently installs no personal skill sources and cannot repair the dangling links below. No external personal skill source was moved into this checkout.
+For skills already maintained in this dotfiles repository, `envy.lua` links `ai/skills/<name>/` into `~/.agents/skills/` and `~/.claude/skills/` through `./bin/setup` or `./bin/envy sync`. The inspected `ai/skills` directory is empty, so setup currently installs no personal skill sources and cannot repair the dangling links below. No external personal skill source was moved into this checkout.
 
 ## Existing configuration outside Git
 
-Paths below are relative to the home directory. Keep repository-owned symlinks managed by `./setup`; do not restore them as regular files. Skills remain inventoried here for reference but are deliberately excluded from the archive.
+Paths below are relative to the home directory. Keep repository-owned symlinks managed by `./bin/setup`; do not restore them as regular files. Skills remain inventoried here for reference but are deliberately excluded from the archive.
 
 | Path | Purpose | Backup treatment |
 | --- | --- | --- |
 | `.omp/agent/config.yml` | Global OMP preferences | Include only if not linked to this checkout |
-| `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./setup`; include local, unmanaged files |
-| `.omp/agent/extensions/explore.ts` | Managed Explore mode | Recreate with `./setup`; include local, unmanaged files |
-| `.omp/agent/extensions/rex-watch.ts` and `rex-read.ts` in the same directory | Managed Rex commands | Recreate with `./setup`; include local, unmanaged files |
+| `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./bin/setup`; include local, unmanaged files |
+| `.omp/agent/extensions/explore.ts` | Managed Explore mode | Recreate with `./bin/setup`; include local, unmanaged files |
+| `.omp/agent/extensions/rex-watch.ts` and `rex-read.ts` in the same directory | Managed Rex commands | Recreate with `./bin/setup`; include local, unmanaged files |
 | `.omp/plugins/package.json` | Installed plugin sources | Include |
 | `.omp/plugins/bun.lock` | Exact plugin resolutions | Include; rebuild dependencies on the target OS |
 | `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include |
@@ -191,7 +191,7 @@ Configuration is not necessarily secret-free. Plannotator supports a plaintext `
 
 ## Plugin reconstruction
 
-Run `./setup` before restoring preferences. Both profiles install Ponytail/Caveman and Plannotator. Use the lock files only to restore additional plugins or recover the exact saved versions.
+Run `./bin/setup` before restoring preferences. Both profiles install Ponytail/Caveman and Plannotator. Use the lock files only to restore additional plugins or recover the exact saved versions.
 
 Preserve the plugin manifests and Bun lock together, then reconstruct dependencies on the destination:
 

@@ -144,4 +144,4 @@ for command in curl tar git; do
   fi
 done
 
-exec "$SCRIPT_DIR/bin/envy" sync "$@"
+exec "$SCRIPT_DIR/envy" sync "$@"

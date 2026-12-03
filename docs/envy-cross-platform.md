@@ -20,7 +20,7 @@ Pacman takes precedence if both Pacman and APT commands are visible. Other Linux
 
 The goals are:
 
-- One `./setup` entry point on every supported platform.
+- One `./bin/setup` entry point on every supported platform.
 - Native managers for system libraries and tools that are reliably packaged.
 - Portable installers only where native repositories cannot provide a tool cleanly.
 - Shared dotfiles everywhere, with explicit macOS- and Arch-only link sets.
@@ -52,7 +52,7 @@ flowchart TB
 
 | File | Responsibility |
 | --- | --- |
-| `setup` | Bootstraps curl/Homebrew, verifies prerequisites, then executes Envy. |
+| `bin/setup` | Bootstraps curl/Homebrew, verifies prerequisites, then executes Envy. |
 | `bin/envy` | Locates the manifest and downloads/runs the Envy version pinned by its directives. |
 | `envy.lua` | Builds the package graph, common links, generated AI-skill links, and post-install plugin tasks. |
 | `envy/tmux.lua` | Imports the pinned first-party GitHub helper and declares all eight vendored tmux repositories. |
@@ -69,18 +69,18 @@ flowchart TB
 
 ## Setup flow
 
-`setup` owns prerequisites that must exist before Envy can evaluate recipes. Everything else belongs in the manifest or a recipe.
+`bin/setup` owns prerequisites that must exist before Envy can evaluate recipes. Everything else belongs in the manifest or a recipe.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User
-    participant Setup as setup
+    participant Setup as bin/setup
     participant Envy as Envy manifest
     participant Manager as Native manager
     participant Portable as Envy binary recipes
 
-    User->>Setup: ./setup
+    User->>Setup: ./bin/setup
     Setup->>Setup: Detect Darwin or Linux
     Setup->>Setup: Bootstrap curl or Homebrew if needed
     Setup->>Envy: envy sync
@@ -193,7 +193,7 @@ Run the non-mutating checks before a full setup:
 ./bin/envy lua tests/tmux_setup_test.lua
 ./bin/envy lua tests/omp_setup_test.lua
 OMP_TEST_PLATFORM=Linux ./bin/envy lua tests/omp_setup_test.lua
-bash -n setup bin/update scripts/rust-tools tests/package_metadata.sh
+bash -n bin/setup bin/update scripts/rust-tools tests/package_metadata.sh
 git diff --check
 ```
 
@@ -213,7 +213,7 @@ The metadata test generates its package list from `envy/platform.lua`; do not du
 
 On macOS, the metadata check registers and explicitly trusts declared Homebrew taps before querying formulas and casks. It does not install packages.
 
-After the non-mutating checks pass, run `./setup` on the target platform and then run it a second time. The first run validates real installation and password/permission behavior; the second validates idempotency. Do not call a platform supported solely because metadata lookup passed.
+After the non-mutating checks pass, run `./bin/setup` on the target platform and then run it a second time. The first run validates real installation and password/permission behavior; the second validates idempotency. Do not call a platform supported solely because metadata lookup passed.
 
 GitHub Actions runs policy, symlink, syntax, and native metadata checks on Ubuntu 24.04, macOS 15 (Apple Silicon), and an Arch container. These jobs query package repositories but do not fully provision a machine. GitHub retired macOS 14 runners on [November 2, 2026](https://github.com/actions/runner-images/issues/15226); keep the workflow on a supported pinned runner label.
 
@@ -223,7 +223,7 @@ The workflow runs on pull requests and pushes to `main`, subject to its path fil
 
 ### Neovim Tree-sitter installation fails
 
-Rerun `./setup` to install the CLI and compiler dependencies. To repair only Ubuntu's CLI without running the complete setup:
+Rerun `./bin/setup` to install the CLI and compiler dependencies. To repair only Ubuntu's CLI without running the complete setup:
 
 ```sh
 ./bin/envy install local.tree_sitter@r0
@@ -247,7 +247,7 @@ Restart Neovim and open a file with the affected filetype. Neovim installs missi
 3. Search for the executable/project under its platform-specific name.
 4. Correct `envy/platform.lua`; do not special-case the installer recipe for a single package.
 5. Add an explicit assertion to `tests/platform_test.lua` when the alias is non-obvious.
-6. Run the complete metadata test, then retry `./setup`. Envy checks installed state, so a failed partial run is safe to rerun.
+6. Run the complete metadata test, then retry `./bin/setup`. Envy checks installed state, so a failed partial run is safe to rerun.
 
 ### `sudo` authentication fails
 
