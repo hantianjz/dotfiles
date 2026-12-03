@@ -64,6 +64,7 @@ for direction, key in pairs(directions) do
 end
 
 -- Use the tmux prefix for other pane and tab actions.
+rex.bind("ctrl+a>i", "pane.copy_id")
 
 -- Create pane splits
 rex.bind("ctrl+a>ctrl+v", "pane.split", { direction = "right" })
