@@ -3,6 +3,7 @@ import { mkdirSync, lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { rexExecutable } from '../rex';
 
 export type Block = { block_id: string; label: string; window_id?: string };
 export type Agent = { id: string; file: string; title: string; status: string };
@@ -15,8 +16,7 @@ export class RexError extends Error {
 }
 
 export function rexCommand(): Rex {
-	const rex = Bun.which('rex', { PATH: process.env.REX_BIN_DIR ?? '' }) ?? Bun.which('rex');
-	if (!rex) throw new Error('Rex CLI not found');
+	const rex = rexExecutable();
 	return <T>(...args: string[]): T => {
 		const result = Bun.spawnSync([rex, '--autostart=false', '--timeout=2s', ...args], { timeout: 3000 });
 		if (result.exitCode !== 0) throw new RexError(result.stderr.toString().trim() || 'Rex request did not complete');

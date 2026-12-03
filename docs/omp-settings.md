@@ -50,6 +50,8 @@ After `./setup` and `/restart`, run `/rex-watch` from the main Omp session insid
 
 Rex Watch shows recent saved assistant messages and tool activity, not token streaming or raw tool results. A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
 
+To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. In Omp, run `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to insert the quoted snapshot into the composer, or `Esc` to cancel. Edit the draft and add a question before sending. The command does not submit anything or follow new output.
+
 ## Backup and restore
 
 `bin/omp-backup` invokes **uv directly** through `#!/usr/bin/env -S uv run --script`. PEP 723 metadata declares Python >=3.11 and no Python package dependencies. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on both machines and put it on `PATH`; uv selects or downloads a compatible Python. Initial Python provisioning can need network access. Repository setup does not install uv.
@@ -113,6 +115,7 @@ Paths below are relative to the home directory. Keep repository-owned symlinks m
 | `.omp/agent/config.yml` | Global OMP preferences | Include only if not linked to this checkout |
 | `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./setup`; include local, unmanaged files |
 | `.omp/agent/extensions/explore.ts` | Managed Explore mode | Recreate with `./setup`; include local, unmanaged files |
+| `.omp/agent/extensions/rex-watch.ts` and `rex-read.ts` in the same directory | Managed Rex commands | Recreate with `./setup`; include local, unmanaged files |
 | `.omp/plugins/package.json` | Installed plugin sources | Include |
 | `.omp/plugins/bun.lock` | Exact plugin resolutions | Include; rebuild dependencies on the target OS |
 | `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include |
