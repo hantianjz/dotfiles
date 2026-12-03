@@ -210,7 +210,7 @@ export default function explore(pi: ExtensionAPI) {
 				entry.type === "custom" && entry.customType === DECISION && (entry.data as Decision).reviewId === review.reviewId)) return;
 			pendingApproval = decision;
 			void startApprovedPlan(ctx, decision).catch(err => {
-				if (session === ctx) ctx.ui.notify(`Could not start the approved Explore plan: ${err}`, "error");
+				if (session === ctx) ctx.ui.notify(`Could not start the approved Explore plan: ${err}. Run /draft-plan to retry.`, "error");
 			});
 			return;
 		}
@@ -229,16 +229,29 @@ export default function explore(pi: ExtensionAPI) {
 				}
 				const { draft, currentReview } = branchState(ctx);
 				if (!draft?.path || currentReview?.reviewId !== decision.reviewId) return;
-				pi.appendEntry(DECISION, decision);
-				await setExplore(ctx, false);
-				if (session !== ctx) return;
 				const fence = "`".repeat(Math.max(2, ...[...draft.markdown.matchAll(/`+/g)].map(match => match[0].length)) + 1);
 				const notes = decision.feedback ? `\n\nReviewer notes (apply only within the approved scope):\n${decision.feedback}` : "";
+				// The follow-up can start as soon as it enters Omp's queue. Lift the
+				// tool gate now, but record the transition only after queue admission.
+				enabled = false;
+				try {
+					await syncTools();
+					if (session !== ctx || pendingApproval !== decision) return;
+					await pi.sendUserMessage(
+						`I approved Explore draft ${draft.revision}. Explore mode is off. Implement the approved snapshot below in this workspace, not any later edits to ${draft.path}.\n\n${fence}markdown\n${draft.markdown}\n${fence}${notes}`,
+						{ deliverAs: "followUp" },
+					);
+				} catch (err) {
+					if (session === ctx && pendingApproval === decision) {
+						enabled = true;
+						await syncTools();
+					}
+					throw err;
+				}
+				if (session !== ctx || pendingApproval !== decision) return;
+				pi.appendEntry(DECISION, decision);
+				await setExplore(ctx, false);
 				ctx.ui.notify(`Explore draft ${draft.revision} approved. Starting implementation.`, "info");
-				await pi.sendUserMessage(
-					`I approved Explore draft ${draft.revision}. Explore mode is off. Implement the approved snapshot below in this workspace, not any later edits to ${draft.path}.\n\n${fence}markdown\n${draft.markdown}\n${fence}${notes}`,
-					{ deliverAs: "followUp" },
-				);
 				return;
 			}
 		} finally {
@@ -434,7 +447,7 @@ export default function explore(pi: ExtensionAPI) {
 			}
 			const next = action === "status" ? enabled : action !== "off";
 			if (next !== enabled) {
-				if (ctx.agent.kind !== "main" || !ctx.hasUI || !ctx.isIdle() || ctx.hasPendingMessages() || draftTurn || opening) {
+				if (ctx.agent.kind !== "main" || !ctx.hasUI || !ctx.isIdle() || ctx.hasPendingMessages() || draftTurn || opening || pendingApproval) {
 					ctx.ui.notify("Change Explore mode from an idle main session.", "warning");
 					return;
 				}

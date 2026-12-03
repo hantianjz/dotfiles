@@ -18,6 +18,7 @@ function session(cwd = process.cwd()) {
 	const prompts: string[] = [];
 	let idle = true;
 	let branchEnd: number | undefined;
+	let rejectSend = false;
 	const approvals: string[] = [];
 	let approved: Record<string, string> | undefined;
 	let timedOut = false;
@@ -72,7 +73,14 @@ function session(cwd = process.cwd()) {
 		appendEntry: (customType: string, data: (typeof entries)[number]["data"]) => entries.push({ type: "custom", customType, data }),
 		registerCommand: (name: string, { handler }: { handler: Function }) => commands.set(name, handler),
 		registerTool: ({ name, execute }: { name: string; execute: Function }) => tools.set(name, execute),
-		sendUserMessage: async (text: string) => { prompt = text; prompts.push(text); },
+		sendUserMessage: async (text: string) => {
+			if (rejectSend) {
+				rejectSend = false;
+				throw new Error("Prompt dropped");
+			}
+			prompt = text;
+			prompts.push(text);
+		},
 		zod: { object: (shape: object) => shape, string: () => schema, number: () => schema },
 		events: {
 			on: (name: string, handle: Function) => listeners.set(name, handle),
@@ -99,6 +107,7 @@ function session(cwd = process.cwd()) {
 		approve: (field: string, timeout = false) => { approved = { [field]: "approve" }; timedOut = timeout; },
 		setJobs: (count: number) => { jobs = count; },
 		setIdle: (value: boolean) => { idle = value; },
+		rejectNextSend: () => { rejectSend = true; },
 		rewind: (length: number) => { branchEnd = length; },
 		useSession: (id: string) => { sessionId = id; },
 		setBrowser: (value: boolean) => { available = value; },
@@ -245,10 +254,19 @@ test("drafts save to .omp/plans; only approval of the current review starts its 
 	expect(s.prompts).toHaveLength(beforeApproval);
 	writeFileSync(join(plans, secondFile), "# Edited after review opened");
 	s.setIdle(false);
+	s.rejectNextSend();
 	s.feedback({ reviewId: "review-4", approved: true, feedback: "Keep the rollback check" });
 	expect(await s.blocked("bash")).toBe(true);
 	expect(s.prompts).toHaveLength(beforeApproval);
 	s.setIdle(true);
+	await Bun.sleep(150);
+	expect(s.prompts).toHaveLength(beforeApproval);
+	expect(await s.blocked("bash")).toBe(true);
+	expect(s.notifications.at(-1)).toContain("Run /draft-plan to retry");
+	s.statuses.set("review-4", {
+		reviewId: "review-4", status: "completed", approved: true, feedback: "Keep the rollback check",
+	});
+	await s.command("draft-plan");
 	await Bun.sleep(150);
 	expect(s.prompt).toContain("# Second plan");
 	expect(s.prompt).toContain("Keep the rollback check");
