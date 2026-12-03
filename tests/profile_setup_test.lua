@@ -155,6 +155,8 @@ for _, scenario in ipairs({
     elseif package.spec == "local.omp@r0" then
       assert(package.options.personal == (scenario.personal == true), "only personal enables the extra OMP setup")
       assert(package.options.plannotator == (scenario.config ~= nil), "both profiles manage Plannotator")
+      local seed = scenario.expected == "/ai/work/AGENTS.md" and root .. "/ai/work/omp/plannotator.json" or nil
+      assert(package.options.plannotator_config == seed, "only work seeds the work Plannotator preferences")
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")

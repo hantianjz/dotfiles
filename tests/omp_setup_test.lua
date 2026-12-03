@@ -11,8 +11,9 @@ local temp = run("mktemp -d /tmp/omp-setup-test.XXXXXX", { capture = true }).std
 local ok, failure = pcall(function()
   run("mkdir -p " .. quote(temp .. "/bin") .. " " .. quote(temp .. "/home with spaces"))
   local home = temp .. "/home with spaces"
-  local work, personal = { plannotator = true }, { personal = true, plannotator = true }
-  for _, command in ipairs({ "bash", "sh", "cat", "cp", "chmod", "mkdir", "dirname", "jq", "rm" }) do
+  local work = { plannotator = true, plannotator_config = root .. "/ai/work/omp/plannotator.json" }
+  local personal = { personal = true, plannotator = true }
+  for _, command in ipairs({ "bash", "sh", "cat", "cmp", "cp", "chmod", "mkdir", "dirname", "jq", "rm" }) do
     local binary = run("command -v " .. command, { capture = true }).stdout:gsub("%s+$", "")
     run("ln -s " .. quote(binary) .. " " .. quote(temp .. "/bin/" .. command))
   end
@@ -55,6 +56,13 @@ case "$*" in
   *) exit 1 ;;
 esac
 ]])
+  put(temp .. "/plannotator", [[#!/bin/sh
+case "$*" in
+  'inbox --help') printf '%s\n' '# Plannotator Inbox: a guide for agents' ;;
+  'data-dir') printf '%s\n' "$HOME/plannotator data" ;;
+  *) exit 1 ;;
+esac
+]])
   -- Replace only network downloads; execute the recipe's real shell control flow.
   put(temp .. "/bin/curl", [[#!/bin/sh
 set -eu
@@ -62,6 +70,10 @@ set -eu
 case "$2" in
   https://bun.sh/install) echo 'mkdir -p "$BUN_INSTALL/bin"; cp "$FIXTURES/bun" "$BUN_INSTALL/bin/bun"' ;;
   https://omp.sh/install.sh) echo 'mkdir -p "$PI_INSTALL_DIR"; cp "$FIXTURES/omp" "$PI_INSTALL_DIR/omp"' ;;
+  https://plannotator.ai/install.sh)
+    [ ! -f "$HOME/plannotator-download-fails" ] || exit 22
+    printf '%s\n' '[ "$*" = "--minimal --non-interactive" ] || exit 1; mkdir -p "$HOME/.local/bin"; cp "$FIXTURES/plannotator" "$HOME/.local/bin/plannotator"'
+    ;;
   *) exit 1 ;;
 esac
 ]])
@@ -78,6 +90,7 @@ esac
 printf '%s\n' "$TEST_PLATFORM"
 ]])
   run("chmod +x " .. quote(temp .. "/bun") .. " " .. quote(temp .. "/omp") .. " " ..
+    quote(temp .. "/plannotator") .. " " ..
     quote(temp .. "/bin/curl") .. " " .. quote(temp .. "/bin/brew") .. " " .. quote(temp .. "/bin/uname"))
   local project = temp .. "/project with spaces"
   local updater = quote(project .. "/bin/update")
@@ -147,6 +160,21 @@ set -eu
   envy.run(SETUP.tools.INSTALL(nil, work))
   assert(io.open(home .. "/plannotator-installed")):close()
   assert(SETUP.tools.CHECK(nil, work), "installed tools and plugin must satisfy work setup")
+  local cli = home .. "/.local/bin/plannotator"
+  local config = home .. "/plannotator data/config.json"
+  envy.run("cmp " .. quote(work.plannotator_config) .. " " .. quote(config) .. " && test ! -L " .. quote(config))
+  put(config, '{"local":true}\n')
+  put(cli, "#!/bin/sh\nexit 2\n")
+  assert(not SETUP.tools.CHECK(nil, work), "an older CLI without Inbox must need setup")
+  put(home .. "/plannotator-download-fails", "")
+  assert(envy.run(SETUP.tools.INSTALL(nil, work), { capture = true, check = false }).exit_code ~= 0,
+    "failed Plannotator CLI download must fail setup")
+  os.remove(home .. "/plannotator-download-fails")
+  envy.run(SETUP.tools.INSTALL(nil, work))
+  assert(SETUP.tools.CHECK(nil, work), "an older CLI must be replaced with one that supports Inbox")
+  local seeded = assert(io.open(config))
+  assert(seeded:read("*a") == '{"local":true}\n', "setup must preserve existing Plannotator preferences")
+  seeded:close()
   os.remove(home .. "/.bun/bin/bun")
   assert(not SETUP.tools.CHECK(nil, work), "installed plugin must not hide missing Bun")
   envy.run(SETUP.tools.INSTALL(nil, work))
@@ -164,13 +192,18 @@ set -eu
   envy.run(SETUP.tools.INSTALL(nil, work))
   assert(SETUP.tools.CHECK(nil, work), "work setup must re-enable Plannotator")
 
-  assert(not SETUP.tools.CHECK(nil, personal), "personal setup must detect missing skills and Plannotator")
+  assert(not SETUP.tools.CHECK(nil, personal), "personal setup must detect missing skills")
   put(home .. "/skills-install-fails", "")
   assert(envy.run(SETUP.tools.INSTALL(nil, personal), { capture = true, check = false }).exit_code ~= 0,
     "failed skill installation must fail setup")
   os.remove(home .. "/skills-install-fails")
+  os.remove(config)
+  assert(not SETUP.tools.CHECK(nil, work), "missing work preferences must need setup")
   envy.run(SETUP.tools.INSTALL(nil, personal))
   assert(SETUP.tools.CHECK(nil, personal), "personal setup must install skills and Plannotator")
+  assert(not io.open(config), "personal setup must not seed work preferences")
+  envy.run(SETUP.tools.INSTALL(nil, work))
+  envy.run("cmp " .. quote(work.plannotator_config) .. " " .. quote(config))
   os.remove(home .. "/.agents/skills/caveman/SKILL.md")
   assert(not SETUP.tools.CHECK(nil, personal), "one missing skill must require repair")
   assert(SETUP.tools.CHECK(nil, work), "work setup must not require personal skills")

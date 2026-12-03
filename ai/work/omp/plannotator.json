@@ -1,0 +1,19 @@
+{
+  "agentTerminalDefaultAgent": "codex",
+  "theme": {
+    "mode": "system",
+    "light": "plannotator",
+    "dark": "plannotator"
+  },
+  "reviewAnalysis": {
+    "semanticDiff": true,
+    "callFlow": false
+  },
+  "displayOptions": {
+    "showGrid": false
+  },
+  "inboxReminder": {
+    "pi": false
+  },
+  "inboxMarkReadWarning": false
+}

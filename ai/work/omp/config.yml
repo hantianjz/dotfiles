@@ -1,11 +1,28 @@
+providers:
+  openai-codex:
+    codeMode: auto
+  autoThinkingMaxEffort: xhigh
 modelRoles:
   default: openai-codex/gpt-6.2-sol
+  slow: openai-codex/gpt-6.2-astra:auto
+  advisor: openai-codex/gpt-6.1-terra
   smol: openai-codex/gpt-6.1-terra:auto
   plan: openai-codex/gpt-6.2-astra:medium
+cycleOrder:
+  - default
+  - smol
+  - plan
+  - slow
+symbolPreset: unicode
+composer:
+  shape: band
+  predictions: false
 theme:
   dark: dark-catppuccin
   light: dark-catppuccin
 statusLine:
+  preset: default
+  contextLine: embedded
   separator: powerline-thin
   sessionAccent: true
   transparent: true
@@ -15,11 +32,16 @@ tui:
   completeScrollback: true
   vimMode: true
   vimModeDisplay: icon
+  mouse: false
+  tight: false
+  motion: full
 display:
   pinnedAgents: full
   subagentLivePreview: true
+  hideToolActivity: false
 startup:
   quiet: true
+  changelogMode: summary
   checkUpdate: false
 power:
   sleepPrevention: display
@@ -30,6 +52,66 @@ autolearn:
 readLineNumbers: true
 read:
   renderMarkdown: true
+  summarize:
+    prose: true
 prewalk:
   enabled: false
 defaultThinkingLevel: auto
+contextPromotion:
+  enabled: true
+bash:
+  allowCompoundCommands: true
+  enabled: true
+github:
+  enabled: true
+plan:
+  enabled: true
+  autosave: true
+hideThinkingBlock: false
+task:
+  enableLsp: true
+branchSummary:
+  enabled: true
+compaction:
+  enabled: true
+  handoffSaveToDisk: true
+steeringMode: one-at-a-time
+interruptMode: immediate
+spelling:
+  autocorrect: false
+autoResume: false
+marketplace:
+  autoUpdate: auto
+tier:
+  openai: auto
+  advisor: auto
+personality: none
+advisor:
+  enabled: true
+browser:
+  relay: true
+  headless: false
+update:
+  auto: true
+session:
+  worktreeScope: repo
+error:
+  notify: "on"
+btw:
+  inject: false
+followUpMode: one-at-a-time
+security:
+  enabled: true
+checkpoint:
+  enabled: true
+astGrep:
+  enabled: true
+terminal:
+  showProgress: false
+worktree:
+  onExit: remove
+  clone: true
+proseOnlyThinking: true
+completion:
+  notify: "on"
+extendedContext: true

@@ -29,13 +29,36 @@ skills_ready() {
 }
 ]]
 
+local plannotator = [[
+plannotator_has_inbox() {
+  case "$(plannotator inbox --help 2>/dev/null)" in
+    '# Plannotator Inbox: a guide for agents'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+]]
+
+local plannotator_config = [[
+plannotator_config_path() {
+  local data_dir
+  data_dir="$(plannotator data-dir)" || return
+  printf '%s/config.json\n' "$data_dir"
+}
+config_exists() {
+  test -e "$1" || test -L "$1"
+}
+]]
+
 local function check(_, opts)
   local command = "command -v bun >/dev/null && plugin_enabled omp-ponytail-caveman"
   if opts.personal then
     command = personal_tools .. command .. " && skills_ready"
   end
   if opts.plannotator then
-    command = command .. " && plugin_enabled @plannotator/pi-extension"
+    command = plannotator .. command .. " && plugin_enabled @plannotator/pi-extension && plannotator_has_inbox"
+    if opts.plannotator_config then
+      command = plannotator_config .. command .. ' && config="$(plannotator_config_path)" && config_exists "$config"'
+    end
   end
   return envy.run(environment .. command, { capture = true, quiet = true, check = false }).exit_code == 0
 end
@@ -70,7 +93,11 @@ fi
 ]]
   end
   if opts.plannotator then
-    command = command .. [[
+    command = command .. plannotator .. [[
+if ! plannotator_has_inbox; then
+  curl -fsSL https://plannotator.ai/install.sh | bash -s -- --minimal --non-interactive
+  plannotator_has_inbox
+fi
 if ! plugin_enabled @plannotator/pi-extension; then
   if omp plugin list --json | jq -e 'any(.npm[]; .name == "@plannotator/pi-extension")' >/dev/null; then
     omp plugin enable @plannotator/pi-extension
@@ -79,6 +106,18 @@ if ! plugin_enabled @plannotator/pi-extension; then
   fi
 fi
 ]]
+    if opts.plannotator_config then
+      local source = "'" .. opts.plannotator_config:gsub("'", [['"'"']]) .. "'"
+      command = command .. plannotator_config .. "source=" .. source .. "\n" .. [[
+config="$(plannotator_config_path)"
+if ! config_exists "$config"; then
+  test -r "$source"
+  umask 077
+  mkdir -p "${config%/*}"
+  (set -C; cat "$source" > "$config")
+fi
+]]
+    end
   end
   return environment .. command
 end

@@ -4,13 +4,22 @@
 
 - Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions and the `/discussion` command.
 - `personal` links `ai/omp/config.yml`; `work` links `ai/work/omp/config.yml`. Without a selected profile, setup leaves local preferences unmanaged.
-- Both profiles install `@plannotator/pi-extension`. Only `personal` verifies the detached Ponytail/Caveman skills. Run `/restart` in OMP after installing or upgrading the plugin.
-- `bin/update` refreshes Ponytail/Caveman and installs or upgrades Plannotator on both profiles. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
+- Both profiles install the Plannotator CLI with Inbox support and `@plannotator/pi-extension`. The CLI installer runs in binary-only mode; it does not configure other agents. Only `personal` verifies the detached Ponytail/Caveman skills.
+- Work setup copies `ai/work/omp/plannotator.json` into the active Plannotator data directory if `config.json` is absent. Later runs preserve local changes. The seed excludes Inbox history, notification permission and browser preferences.
+- `bin/update` refreshes Ponytail/Caveman and installs or upgrades the Plannotator extension on both profiles. `DOTFILES_PROFILE` takes precedence over `~/.dotfiles_profile`.
 - Repository-local `.omp/*` is ignored. The global `~/.omp` directory is outside this checkout.
 
 Setup preserves differing local `~/.omp/agent/config.yml` files. To adopt managed preferences, merge desired portable settings into the selected profile's tracked file, move the local file to a private backup, and rerun `./setup --profile work` or `./setup --profile personal`. OMP setting changes through the symlink modify the tracked file. Keep credentials and machine-local consent out of it.
 
 Switching profiles retargets the managed config symlink without changing installed plugins. Plannotator installs for the OS user, not for an OMP named profile. Use separate OS users if the plugin must not load in work sessions on the same machine.
+
+On a new work machine, run `./setup --profile work`, then open the Inbox once:
+
+```fish
+PLANNOTATOR_INBOX_CONNECT=0 plannotator inbox --open
+```
+
+Use `~/.local/bin/plannotator` if the CLI is not on `PATH`. This enables the local Inbox without configuring other agents. Run `/restart` in Oh My Pi to load its Inbox tool. Sign in to model providers separately with `omp login`.
 
 ## Backup and restore
 
