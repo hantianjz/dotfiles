@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import explore from "../ai/omp/extensions/explore";
 
-function session() {
+function session(cwd = process.cwd()) {
 	const hooks = new Map<string, Function>();
 	const commands = new Map<string, Function>();
 	const tools = new Map<string, Function>();
@@ -13,14 +15,18 @@ function session() {
 	const notifications: string[] = [];
 	let active = ["read", "bash", "write"];
 	let prompt = "";
-	let approvals = 0;
-	let approved = false;
+	const approvals: string[] = [];
+	let approved: Record<string, string> | undefined;
+	let timedOut = false;
 	let available = true;
 	let jobs = 0;
 	let sessionId = "session-a";
-	const schema = { min: () => schema, max: () => schema, trim: () => schema };
+	const schema = {
+		min: () => schema, max: () => schema, trim: () => schema,
+		int: () => schema, optional: () => schema, describe: () => schema,
+	};
 	const ctx = {
-		agent: { kind: "main" }, hasUI: true, cwd: process.cwd(),
+		agent: { kind: "main" }, hasUI: true, cwd,
 		isIdle: () => true,
 		hasPendingMessages: () => false,
 		getAsyncJobSnapshot: () => ({ running: Array(jobs).fill({}) }),
@@ -29,14 +35,28 @@ function session() {
 		ui: {
 			setStatus: () => {},
 			notify: (message: string) => notifications.push(message),
-			formDialog: async () => { approvals++; return { data: approved ? { run: "approve" } : {} }; },
+			approve: async ({ full }: { full: string }) => {
+				approvals.push(full);
+				const decision = approved?.write === "approve" && !timedOut ? "once" : "deny";
+				approved = undefined;
+				return decision;
+			},
+			formDialog: async (html: string) => {
+				approvals.push(html);
+				const data = approved;
+				approved = undefined;
+				return data === undefined ? undefined : { data, timedOut };
+			},
 		},
 	};
 	explore({
+		pi: { unwrapHashlineHeaderPath: (path: string) => path },
 		on: (name: string, handler: Function) => hooks.set(name, handler),
 		getCommands: () => [],
 		getAllTools: () => [
 			{ name: "read", sourceInfo: { source: "builtin" } },
+			{ name: "write", sourceInfo: { source: "builtin" } },
+			{ name: "edit", sourceInfo: { source: "builtin" } },
 			{ name: "grep", sourceInfo: { source: "extension" } },
 		],
 		getActiveTools: () => active,
@@ -45,7 +65,7 @@ function session() {
 		registerCommand: (name: string, { handler }: { handler: Function }) => commands.set(name, handler),
 		registerTool: ({ name, execute }: { name: string; execute: Function }) => tools.set(name, execute),
 		sendUserMessage: async (text: string) => { prompt = text; },
-		zod: { object: (shape: object) => shape, string: () => schema },
+		zod: { object: (shape: object) => shape, string: () => schema, number: () => schema },
 		events: {
 			on: (name: string, handle: Function) => listeners.set(name, handle),
 			emit: (_name: string, { action, payload, respond }: {
@@ -65,14 +85,14 @@ function session() {
 		hook, entries, opened, statuses, notifications,
 		command: (name: string, args = "") => commands.get(name)!(args, ctx),
 		tool: (name: string, input: object, signal?: AbortSignal) => tools.get(name)!("tool", input, signal, undefined, ctx),
-		blocked: (toolName: string) => hook("tool_call", { toolName })?.block === true,
+		blocked: async (toolName: string, input: object = {}) => (await hook("tool_call", { toolName, input }))?.block === true,
 		startTurn: (text = prompt) => hook("before_agent_start", { prompt: text, systemPrompt: [] }),
 		feedback: (decision: object) => listeners.get("plannotator:review-result")!(decision),
-		approve: () => { approved = true; },
+		approve: (field: string, timeout = false) => { approved = { [field]: "approve" }; timedOut = timeout; },
 		setJobs: (count: number) => { jobs = count; },
 		useSession: (id: string) => { sessionId = id; },
 		setBrowser: (value: boolean) => { available = value; },
-		get approvals() { return approvals; },
+		approvals,
 		get prompt() { return prompt; },
 	};
 }
@@ -80,25 +100,74 @@ function session() {
 const EXPERIMENT = "explore_experiment";
 const DRAFT = "explore_submit_draft";
 
-test("Explore blocks mutation and delegation, restores on resume, and leaves ordinary sessions alone", async () => {
+test("Explore blocks alternate mutation and delegation, restores on resume, and leaves ordinary sessions alone", async () => {
 	const s = session();
 	await s.hook("session_start");
-	for (const tool of ["write", "bash", "eval", "task"]) expect(s.blocked(tool)).toBe(false);
+	for (const tool of ["write", "bash", "eval", "task"]) expect(await s.blocked(tool)).toBe(false);
 	s.setJobs(1);
 	await s.command("explore");
-	expect(s.blocked("write")).toBe(false);
+	expect(await s.blocked("write")).toBe(false);
 	s.setJobs(0);
 	await s.command("explore");
-	for (const tool of ["write", "edit", "bash", "eval", "task", "browser", "mcp__x_mutate", "grep", "plannotator_submit_plan", DRAFT]) {
-		expect(s.blocked(tool)).toBe(true);
+	for (const tool of ["bash", "eval", "task", "browser", "mcp__x_mutate", "grep", "plannotator_submit_plan", DRAFT]) {
+		expect(await s.blocked(tool)).toBe(true);
 	}
-	expect(s.blocked("read")).toBe(false);
+	expect(await s.blocked("read")).toBe(false);
 	expect(s.hook("before_subagent_spawn").block).toBe(true);
 	await s.hook("session_shutdown");
 	await s.hook("session_start");
-	expect(s.blocked("bash")).toBe(true);
+	expect(await s.blocked("bash")).toBe(true);
 	await s.command("explore", "off");
-	expect(s.blocked("write")).toBe(false);
+	expect(await s.blocked("write")).toBe(false);
+});
+
+test("one workspace document is free; approval covers only the granted workspace files", async () => {
+	const cwd = mkdtempSync(join(tmpdir(), "omp-explore-policy-"));
+	try {
+		symlinkSync("missing", join(cwd, "linked.md"));
+		symlinkSync(tmpdir(), join(cwd, "outside"));
+		const s = session(cwd);
+		await s.hook("session_start");
+		await s.command("explore");
+		const write = (path: string) => s.blocked("write", { path, content: "# New <notes>" });
+		const edit = (paths: string[], operation = "PUT 1.=1:\n+# Revised") =>
+			s.blocked("edit", { paths, input: paths.map(path => `[${path}#ABCD]\n${operation}`).join("\n") });
+
+		await s.startTurn();
+		for (const path of ["../outside.md", "linked.md", "outside/notes.md", "AGENTS.md", "code.ts"]) {
+			expect(await write(path)).toBe(true);
+		}
+		const prompts = s.approvals.length;
+		expect(await write("cfg://setting.md")).toBe(true);
+		expect(s.approvals).toHaveLength(prompts);
+		expect(await write("docs/notes.md")).toBe(false);
+		expect(await edit(["docs/notes.md"])).toBe(false);
+		expect(s.approvals).toHaveLength(prompts);
+		expect(await edit(["docs/notes.md"], "MV docs/moved.md")).toBe(true);
+		expect(await write("docs/other.md")).toBe(true);
+		expect(s.approvals.at(-1)).toContain("# New <notes>");
+		expect(await edit(["docs/notes.md", "docs/other.md"])).toBe(true);
+		expect(s.approvals.at(-1)).toContain("[docs/other.md#ABCD]");
+		s.approve("write", true);
+		expect(await write("code.ts")).toBe(true);
+		expect(await edit(["code.ts"])).toBe(true);
+		s.approve("write");
+		expect(await write("code.ts")).toBe(false);
+		expect(await write("code.ts")).toBe(false);
+		expect(await edit(["code.ts"])).toBe(false);
+		expect(await write("other.ts")).toBe(true);
+		s.approve("write");
+		expect(await write("docs/other.md")).toBe(false);
+		await s.startTurn("Next question");
+		expect(await edit(["docs/other.md"])).toBe(false);
+		expect(await write("docs/third.md")).toBe(true);
+		await s.hook("session_switch");
+		expect(await write("code.ts")).toBe(true);
+		await s.startTurn("New turn after switch");
+		expect(await write("docs/third.md")).toBe(false);
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
 });
 
 test("one user command grants one draft; feedback, approvals, switches and reopen never revise or run it", async () => {
@@ -106,10 +175,13 @@ test("one user command grants one draft; feedback, approvals, switches and reope
 	await s.hook("session_start");
 	await s.command("explore");
 	await s.command("draft-plan", "rollout");
-	expect(s.blocked(DRAFT)).toBe(true);
+	expect(await s.blocked(DRAFT)).toBe(true);
 	await s.startTurn();
-	expect(s.blocked(EXPERIMENT)).toBe(true);
-	expect(s.blocked(DRAFT)).toBe(false);
+	expect(await s.blocked(EXPERIMENT)).toBe(true);
+	expect(await s.blocked("write", { path: "notes.md", content: "# Notes" })).toBe(true);
+	expect(await s.blocked("edit", { paths: ["notes.md"], input: "[notes.md#ABCD]\nPUT >1:\n+Notes" })).toBe(true);
+	expect(s.approvals).toHaveLength(0);
+	expect(await s.blocked(DRAFT)).toBe(false);
 	await s.tool(DRAFT, { markdown: "# First plan" });
 	expect((await s.tool(DRAFT, { markdown: "# Duplicate" })).isError).toBe(true);
 	await s.hook("agent_end");
@@ -145,7 +217,7 @@ test("one user command grants one draft; feedback, approvals, switches and reope
 	await s.command("draft-plan");
 	await s.hook("session_tree");
 	await s.startTurn();
-	expect(s.blocked(DRAFT)).toBe(true);
+	expect(await s.blocked(DRAFT)).toBe(true);
 });
 
 test("scratch approval, output bound, deadlines and cancellation clean up the scratch directory", async () => {
@@ -154,12 +226,15 @@ test("scratch approval, output bound, deadlines and cancellation clean up the sc
 	await s.command("explore");
 	const denied = await s.tool(EXPERIMENT, { script: "printf should-not-run" });
 	expect(denied.content[0].text).toBe("Experiment not approved.");
-	s.approve();
 	const script = "printf 'scratch=%s\\n' \"$PWD\"; touch artifact; ";
-	const [normal, timedOut] = await Promise.all([
-		s.tool(EXPERIMENT, { script: script + "head -c 20000 /dev/zero | tr '\\000' x" }),
-		s.tool(EXPERIMENT, { script: script + "sleep 30 & wait" }),
-	]);
+	expect(s.approvals[0]).toContain("Limit: 15 seconds");
+	const deniedLong = await s.tool(EXPERIMENT, { script: "printf should-not-run", timeout_seconds: 120 });
+	expect(deniedLong.content[0].text).toBe("Experiment not approved.");
+	expect(s.approvals[1]).toContain("Limit: 120 seconds");
+	s.approve("run");
+	const normal = await s.tool(EXPERIMENT, { script: script + "head -c 20000 /dev/zero | tr '\\000' x" });
+	s.approve("run");
+	const timedOut = await s.tool(EXPERIMENT, { script: script + "sleep 30 & wait", timeout_seconds: 1 });
 	for (const entry of [normal, timedOut]) {
 		const path = /^scratch=(.+)$/m.exec(entry.content[0].text)?.[1];
 		expect(path).toBeDefined();
@@ -167,10 +242,11 @@ test("scratch approval, output bound, deadlines and cancellation clean up the sc
 	}
 	expect(normal.content[0].text).toContain("[Output truncated]");
 	expect(timedOut.content[0].text).toContain("Experiment timed out.");
+	s.approve("run");
 	const controller = new AbortController();
 	setTimeout(() => controller.abort(), 200);
 	const cancelled = await s.tool(EXPERIMENT, { script: script + "sleep 30" }, controller.signal);
 	expect(cancelled.content[0].text).toContain("Experiment cancelled.");
 	expect(existsSync(/^scratch=(.+)$/m.exec(cancelled.content[0].text)![1])).toBe(false);
-	expect(s.approvals).toBe(4);
+	expect(s.approvals).toHaveLength(5);
 }, 20_000);

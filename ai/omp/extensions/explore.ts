@@ -1,9 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 const MODE = "dotfiles.explore.mode";
 const EXPERIMENT = "explore_experiment";
@@ -11,15 +11,18 @@ const DRAFT_TOOL = "explore_submit_draft";
 const DRAFT = "dotfiles.explore.draft";
 const REVIEW = "dotfiles.explore.review";
 const DECISION = "dotfiles.explore.decision";
-const DISCUSS = "Explore mode: discuss ideas and gather evidence. Do not implement or modify files. Report findings in this conversation.";
+const DISCUSS = "Explore mode: discuss ideas and gather evidence. Do not implement without permission.";
 const READ_TOOLS = ["read", "grep", "glob", "find", "ast_grep", "web_search"];
-const TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_SECONDS = 15;
+const MAX_TIMEOUT_SECONDS = 300;
 const OUTPUT_LIMIT = 16_384;
+const UNSAFE_DISPLAY = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/gu;
 
 type Draft = { revision: number; markdown: string };
 type Review = { reviewId: string; sessionId: string; revision: number };
 type Decision = { reviewId: string; approved: boolean; feedback?: string };
 type DraftTurn = { prompt: string; focus: string; started: boolean; used: boolean };
+type DiscussionWrites = { document?: string; approvalRequired?: boolean };
 
 function branchState(ctx: ExtensionContext) {
 	let draft: Draft | undefined;
@@ -42,14 +45,55 @@ function branchState(ctx: ExtensionContext) {
 }
 
 function escapeHtml(text: string): string {
-	return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+	return text.replaceAll(UNSAFE_DISPLAY, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)
+		.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+async function regularWorkspacePath(cwd: string, path: string): Promise<string | undefined> {
+	if (path !== path.trim() || !/^[\p{L}\p{M}\p{N}_./ -]+$/u.test(path) || path.split("/").includes("..")) return;
+	const target = resolve(cwd, path);
+	const parts = relative(cwd, target).split(sep);
+	if (parts[0] === ".." || !parts[0]) return;
+	let current = cwd;
+	for (const [index, part] of parts.entries()) {
+		current = join(current, part);
+		try {
+			const entry = await lstat(current);
+			if (index === parts.length - 1 ? !entry.isFile() : !entry.isDirectory()) return;
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code === "ENOENT") return target;
+			throw err;
+		}
+	}
+	return target;
+}
+
+function isDocumentation(cwd: string, path: string): boolean {
+	const parts = relative(cwd, path).split(sep);
+	const name = parts.at(-1)!;
+	return !parts.some(part => part.startsWith("."))
+		&& /\.(?:md|markdown|rst|adoc|asciidoc)$/i.test(name)
+		&& !/^(?:agents|claude|gemini|skill)\.md$/i.test(name);
+}
+
+function editablePaths(input: Record<string, unknown>): string[] {
+	// Omp supplies paths from hashline headers, not from move destinations.
+	if (typeof input.input === "string" && Array.isArray(input.paths)
+		&& input.paths.every(path => typeof path === "string")
+		&& input.input.split("\n").every(line => /^(?:\[[^\r\n]+\]\r?$|\+|(?:PUT|CUT) |[ \t\r]*$)/.test(line))) {
+		return input.paths;
+	}
+	if (typeof input.path === "string" && typeof input.old_string === "string" && typeof input.new_string === "string") {
+		return [input.path];
+	}
+	return [];
 }
 
 function result(text: string, isError = false) {
 	return { content: [{ type: "text" as const, text }], details: {}, isError };
 }
 
-async function runExperiment(script: string, repo: string, signal?: AbortSignal) {
+async function runExperiment(script: string, repo: string, timeoutSeconds: number, signal?: AbortSignal) {
 	const cwd = await mkdtemp(join(tmpdir(), "omp-explore-"));
 	try {
 		const path = join(cwd, "experiment.bash");
@@ -93,7 +137,7 @@ async function runExperiment(script: string, repo: string, signal?: AbortSignal)
 		child.once("exit", killGroup);
 		child.once("error", done.reject);
 		child.once("close", (code, childSignal) => done.resolve({ code, childSignal }));
-		const timer = setTimeout(() => stop("Experiment timed out."), TIMEOUT_MS);
+		const timer = setTimeout(() => stop("Experiment timed out."), timeoutSeconds * 1_000);
 		signal?.addEventListener("abort", abort, { once: true });
 		if (signal?.aborted) abort();
 		try {
@@ -114,6 +158,8 @@ export default function explore(pi: ExtensionAPI) {
 	let enabled = false;
 	let session: ExtensionContext | undefined;
 	let draftTurn: DraftTurn | undefined;
+	let discussionWrites: DiscussionWrites = {};
+	const approvedFiles = new Set<string>();
 	let opening = false;
 
 	async function request<T>(action: string, payload: object): Promise<T | undefined> {
@@ -185,6 +231,8 @@ export default function explore(pi: ExtensionAPI) {
 		if (ctx.agent.kind !== "main") return;
 		session = ctx;
 		draftTurn = undefined;
+		discussionWrites = {};
+		approvedFiles.clear();
 		const entry = ctx.sessionManager.getBranch().findLast(entry => entry.type === "custom" && entry.customType === MODE);
 		enabled = entry?.type === "custom" && entry.data === true;
 		ctx.ui.setStatus(MODE, enabled ? "Explore" : undefined);
@@ -210,13 +258,14 @@ export default function explore(pi: ExtensionAPI) {
 	pi.events.on("plannotator:review-result", data => recordDecision(data as Decision));
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (!enabled || ctx.agent.kind !== "main") return;
+		discussionWrites = {};
 		const turn = draftTurn;
 		if (turn && !turn.started && event.prompt === turn.prompt) {
 			turn.started = true;
 			return { systemPrompt: [
 				...event.systemPrompt,
 				DISCUSS,
-				"This turn only: draft a concrete Markdown implementation plan based on the session. Submit it once with explore_submit_draft. Do not execute it or run experiments.",
+				"This turn only: draft a concrete Markdown implementation plan based on the session. Submit it once with explore_submit_draft. Do not write files, execute the plan, or run experiments.",
 			] };
 		}
 		if (turn && !turn.used) {
@@ -226,7 +275,8 @@ export default function explore(pi: ExtensionAPI) {
 		return { systemPrompt: [
 			...event.systemPrompt,
 			DISCUSS,
-			"Do not create, revise, or submit a plan in ordinary chat. Use the dedicated experiment tool only for read-only probes with disposable scratch output.",
+			"Create or update one documentation file without asking, then report what changed. If you expect to change multiple files, ask before starting. Other file changes require approval unless already granted for those files. Never work around a denial.",
+			"Do not create, revise, or submit a plan in ordinary chat. Use the dedicated experiment tool to request permission for scripts, including temporary scripts and longer runs. Experiments are read-only probes with disposable scratch output.",
 		] };
 	});
 	pi.on("context", (event, ctx) => {
@@ -250,11 +300,55 @@ export default function explore(pi: ExtensionAPI) {
 		}, ...event.messages] };
 	});
 	pi.on("before_subagent_spawn", () => enabled ? { block: true, reason: "Explore does not delegate." } : undefined);
-	pi.on("tool_call", ({ toolName }) => {
+	pi.on("tool_call", async ({ toolName, input }, ctx) => {
 		if (!enabled) return;
 		if (toolName === EXPERIMENT && !draftTurn) return;
 		if (toolName === DRAFT_TOOL && draftTurn?.started && !draftTurn.used) return;
-		if (READ_TOOLS.includes(toolName) && pi.getAllTools().some(tool => tool.name === toolName && tool.sourceInfo.source === "builtin")) return;
+		if (pi.getAllTools().some(tool => tool.name === toolName && tool.sourceInfo.source === "builtin")) {
+			if (READ_TOOLS.includes(toolName)) return;
+			if ((toolName === "write" || toolName === "edit") && !draftTurn && ctx.hasUI && ctx.agent.kind === "main") {
+				const path = typeof input.path === "string" ? pi.pi.unwrapHashlineHeaderPath(input.path) : undefined;
+				const paths: unknown[] = toolName === "edit" && Array.isArray(input.paths) ? input.paths : [path];
+				if (paths.some(path => typeof path === "string" && path.includes(":"))) {
+					return { block: true, reason: "Explore does not allow writes to URL targets." };
+				}
+				const turn = discussionWrites;
+				const owner = session;
+				const candidates = toolName === "write" ? (path ? [path] : []) : editablePaths(input);
+				const files = await Promise.all(candidates.map(file => regularWorkspacePath(ctx.cwd, file)));
+				if (!enabled || draftTurn || owner !== session || turn !== discussionWrites) {
+					return { block: true, reason: "Explore discussion ended." };
+				}
+				const [file] = files;
+				if (file && files.every(file => file !== undefined && approvedFiles.has(file))) {
+					turn.approvalRequired = true;
+					return;
+				}
+				if (files.length === 1 && file && isDocumentation(ctx.cwd, file) && !turn.approvalRequired
+					&& (turn.document === undefined || turn.document === file)) {
+					turn.document = file;
+					return;
+				}
+				const preview = toolName === "write"
+					? `${input.path}\n\n${input.content}`
+					: typeof input.input === "string" ? input.input : JSON.stringify(input, null, 2);
+				const remembered = files.filter((file): file is string => file !== undefined);
+				const scope = remembered.length
+					? `Further writes and in-place edits to these files will not ask again in this Explore session:\n${remembered.join("\n")}`
+					: "This approval applies to this change only.";
+				const full = `Allow ${toolName} in Explore mode?\nWorking directory: ${ctx.cwd}\n\n${preview}\n\n${scope}`
+					.replaceAll(UNSAFE_DISPLAY, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+				const approved = ctx.ui.approve
+					? await ctx.ui.approve({ full, compact: full }) === "once"
+					: await ctx.ui.select(full, ["Deny", "Approve"]) === "Approve";
+				if (approved && enabled && !draftTurn && owner === session && turn === discussionWrites) {
+					for (const file of remembered) approvedFiles.add(file);
+					turn.approvalRequired = true;
+					return;
+				}
+				return { block: true, reason: "Explore file change not approved." };
+			}
+		}
 		return { block: true, reason: `Explore does not allow ${toolName}.` };
 	});
 
@@ -293,6 +387,8 @@ export default function explore(pi: ExtensionAPI) {
 				}
 				pi.appendEntry(MODE, next);
 				enabled = next;
+				discussionWrites = {};
+				approvedFiles.clear();
 				ctx.ui.setStatus(MODE, enabled ? "Explore" : undefined);
 				await syncTools();
 			}
@@ -366,23 +462,27 @@ export default function explore(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: EXPERIMENT,
 		label: "Explore experiment",
-		description: "Run a short Bash probe after explicit user approval. Use $EXPLORE_REPO for read-only inputs. Write disposable output only to the scratch directory. No implementation, installs, or remote mutations.",
-		parameters: pi.zod.object({ script: pi.zod.string().min(1).max(4_000) }),
+		description: "Run a Bash probe after explicit user approval. Use $EXPLORE_REPO for read-only inputs. Write disposable output only to the scratch directory. No implementation, installs, or remote mutations.",
+		parameters: pi.zod.object({
+			script: pi.zod.string().min(1).max(4_000),
+			timeout_seconds: pi.zod.number().int().min(1).max(MAX_TIMEOUT_SECONDS).optional()
+				.describe(`Run limit in seconds. Default: ${DEFAULT_TIMEOUT_SECONDS}. The user approves the limit with the script.`),
+		}),
 		defaultInactive: true,
 		approval: "exec",
-		async execute(_id, { script }, signal, _onUpdate, ctx) {
+		async execute(_id, { script, timeout_seconds = DEFAULT_TIMEOUT_SECONDS }, signal, _onUpdate, ctx) {
 			if (!enabled || draftTurn || !ctx.hasUI || !ctx.ui.formDialog) return result("Experiments require interactive discussion mode.", true);
-			if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(script)) {
+			if (script.search(UNSAFE_DISPLAY) !== -1) {
 				return result("Remove control characters from the script before requesting approval.", true);
 			}
 			const decision = await ctx.ui.formDialog(`<form>
-<p>Run this Bash script once in a fresh scratch directory? It runs with your local permissions, not in a sandbox. Limit: ${TIMEOUT_MS / 1000} seconds.</p>
+<p>Run this Bash script once in a fresh scratch directory? It runs with your local permissions, not in a sandbox. Limit: ${timeout_seconds} seconds.</p>
 <p>EXPLORE_REPO: ${escapeHtml(ctx.cwd)}</p>
 <pre>${escapeHtml(script)}</pre>
 <label><input type="checkbox" name="run" value="approve"> Approve this run</label>
 </form>`, { signal });
 			if (decision?.data.run !== "approve" || decision.timedOut || signal?.aborted) return result("Experiment not approved.", true);
-			return runExperiment(script, ctx.cwd, signal);
+			return runExperiment(script, ctx.cwd, timeout_seconds, signal);
 		},
 	});
 }
