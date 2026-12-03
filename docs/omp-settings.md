@@ -48,6 +48,8 @@ To inspect native Omp subagents, open Agent Hub with `Alt+A` or `Ctrl+S`. Press 
 
 After `./bin/setup` and `/restart`, run `/rex-watch` from the main Omp session inside Rex. Filter by task or agent name, then choose a saved subagent. New viewers open without changing focus. They share one **Rex Watch** tab per Rex session. Selecting an already open agent focuses its pane. Close or reopen individual panes using normal Rex controls and `/rex-watch`.
 
+Use `/rex-watch on` to open viewers for all saved subagents and automatically open panes as new transcripts appear. `/rex-watch off` stops automatic opening and leaves existing panes open. Closing a viewer does not reopen it during the current run of automatic mode. Switching Omp sessions turns automatic mode off.
+
 Rex Watch shows recent saved assistant messages and tool activity, not token streaming or raw tool results. A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
 
 To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. In Omp, run `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to insert the quoted snapshot into the composer, or `Esc` to cancel. Edit the draft and add a question before sending. The command does not submit anything or follow new output.

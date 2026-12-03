@@ -1,7 +1,8 @@
-import { afterEach, expect, test } from 'bun:test';
-import { appendFileSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, expect, onTestFinished, spyOn, test } from 'bun:test';
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import rexWatch from '../ai/omp/extensions/rex-watch';
 import { type Agent, type Block, Layout, type Rex, RexError } from '../ai/omp/rex-watch/layout';
 import { LIMIT, render, Transcript } from '../ai/omp/rex-watch/viewer';
 
@@ -53,13 +54,11 @@ test('shared placement recovers lost replies, separates session identities and r
 	const root = scratch();
 	const blocks: Block[] = [{ block_id: 'origin', window_id: 'main', label: 'Omp' }];
 	const agent: Agent = { id: 'Worker', title: 'Task', file: '', status: 'Running' };
-	const focused: string[] = [];
 	let creates = 0;
 	let lose = true;
 	let hide = false;
 	let refuse = false;
 	const rex: Rex = <T>(...args: string[]) => {
-		if (args[0] === 'focus') { focused.push(args[3]); return undefined as T; }
 		if (args[1] === 'describe') return { input_schema: { properties: { idempotency_key: {} } } } as T;
 		if (args[4] === 'session.list_blocks') {
 			if (hide) { hide = false; return { blocks: blocks.slice(0, -1) } as T; }
@@ -83,17 +82,132 @@ test('shared placement recovers lost replies, separates session identities and r
 	const b = new Layout(rex, 'rex', root);
 	try {
 		expect(() => a.watch('origin', 'omp-a', agent, [])).toThrow('connection lost');
-		expect(b.watch('origin', 'omp-a', agent, [])).toBe('pane-1');
-		focused.length = 0;
+		expect(b.watch('origin', 'omp-a', agent, [])).toEqual({ block: 'pane-1', reused: true });
 		refuse = true;
 		expect(() => b.watch('origin', 'omp-b', agent, [])).toThrow('split limit');
-		expect(b.watch('origin', 'omp-b', agent, [])).toBe('pane-2');
+		expect(b.watch('origin', 'omp-b', agent, [])).toEqual({ block: 'pane-2', reused: false });
 		expect(blocks[1].window_id).toBe(blocks[2].window_id);
 		blocks[1].window_id = 'moved';
-		expect(b.watch('origin', 'omp-a', agent, [])).toBe('pane-1');
-		expect(focused).toEqual(['pane-1']);
+		expect(b.watch('origin', 'omp-a', agent, [])).toEqual({ block: 'pane-1', reused: true });
 		delete blocks[2].window_id;
-		expect(a.watch('origin', 'omp-b', agent, [])).toBe('pane-3');
+		expect(a.watch('origin', 'omp-b', agent, [])).toEqual({ block: 'pane-3', reused: false });
 		expect(blocks[3].window_id).toBe('watch-3');
 	} finally { b.close(); a.close(); }
+});
+
+function mockRex(origin: string) {
+	const blocks: Block[] = [{ block_id: origin, window_id: 'main', label: 'Omp' }];
+	const focus: string[] = [];
+	const spawned: string[] = [];
+	const reply = (value?: object) => ({ exitCode: 0, stdout: Buffer.from(value ? JSON.stringify(value) : '') });
+	const which = spyOn(Bun, 'which').mockImplementation(name => `/fixture/${name}`);
+	const spawn = spyOn(Bun, 'spawnSync').mockImplementation(((argv: string[]) => {
+		const [command, method, , target, operation, json] = argv.slice(3);
+		if (command === 'session' && method === 'inspect') return reply({ session_id: 'rex' });
+		if (command === 'focus') { focus.push(target); return reply(); }
+		if (method === 'describe') return reply({ input_schema: { properties: {} } });
+		if (operation === 'session.list_blocks') return reply({ blocks });
+		const input = JSON.parse(json);
+		if (operation === 'session.set_block_label') {
+			blocks.find(block => block.block_id === input.block_id)!.label = input.label;
+			return reply({});
+		}
+		expect(input.focus).toBe(false);
+		const block_id = `viewer-${spawned.length}`;
+		const window_id = input.window_id ?? 'watch';
+		spawned.push(input.layout.block.options.command[3]);
+		blocks.push({ block_id, window_id, label: input.layout.block.label });
+		return reply({ block_ids: [block_id], window_id });
+	}) as typeof Bun.spawnSync);
+	onTestFinished(() => { which.mockRestore(); spawn.mockRestore(); });
+	return { blocks, focus, spawned };
+}
+
+function watchFixture() {
+	const root = scratch();
+	const origin = 'block:origin';
+	const rex = mockRex(origin);
+	const hooks = new Map<string, Function>();
+	const commands = new Map<string, Function>();
+	let tick!: () => void;
+	let session = 'omp-a';
+	const file = () => join(root, `${session}.jsonl`);
+	function save(name: string, parent = file()) {
+		const dir = parent.slice(0, -6);
+		mkdirSync(dir, { recursive: true });
+		const transcript = join(dir, `${name}.jsonl`);
+		writeFileSync(transcript, JSON.stringify({ type: 'session', id: name, parentSession: parent }) + '\n');
+		return transcript;
+	}
+	const previousBlock = process.env.REX_BLOCK;
+	const previousState = process.env.XDG_STATE_HOME;
+	process.env.REX_BLOCK = origin;
+	process.env.XDG_STATE_HOME = root;
+	onTestFinished(() => {
+		if (previousBlock === undefined) delete process.env.REX_BLOCK; else process.env.REX_BLOCK = previousBlock;
+		if (previousState === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previousState;
+	});
+	const ctx = {
+		mode: 'tui', agent: { kind: 'main' },
+		sessionManager: { getSessionId: () => session, getSessionFile: file },
+		setInterval: (callback: () => void) => { tick = callback; },
+		getAsyncJobSnapshot: () => ({ running: [{ type: 'task', id: 'worker' }] }),
+		ui: { select: async (_title: string, options: string[]) => options[0], notify: () => {} },
+	};
+	rexWatch({
+		events: { on: () => {} },
+		on: (name: string, handler: Function) => hooks.set(name, handler),
+		registerCommand: (name: string, { handler }: { handler: Function }) => commands.set(name, handler),
+	} as never);
+	const command = (query: string) => commands.get('rex-watch')!(query, ctx);
+	hooks.get('session_start')!({}, ctx);
+	return {
+		...rex, save, command, tick: () => tick(),
+		switchSession: (next: string) => { session = next; hooks.get('session_switch')!({}, ctx); },
+	};
+}
+
+test('automatic watch backfills saved agents and follows new nested agents without taking focus', async () => {
+	const { save, command, tick, spawned, blocks, focus } = watchFixture();
+
+	const worker = save('worker');
+	const saved = save('saved');
+	await command('worker');
+	await command('on');
+	expect(spawned).toEqual([worker, saved]);
+	expect(blocks.slice(1).map(block => block.label)).toEqual(['[Running] worker', '[Saved] saved']);
+	expect(focus).toEqual([]);
+	const late = save('nested', worker);
+	tick();
+	expect(spawned).toEqual([worker, saved, late]);
+	expect(blocks.slice(1).map(block => block.window_id)).toEqual(['watch', 'watch', 'watch']);
+
+	await command('worker');
+	expect(focus).toEqual(['viewer-0']);
+});
+
+test('automatic watch starts before any transcripts, honors off, and resets on session switch', async () => {
+	const { save, command, tick, spawned, blocks, switchSession } = watchFixture();
+	await command('on');
+	const first = save('first');
+	tick();
+	expect(spawned).toEqual([first]);
+
+	blocks.pop();
+	tick();
+	expect(spawned).toEqual([first]);
+	const second = save('second');
+	tick();
+	await command('off');
+	const afterOff = save('after-off');
+	tick();
+	expect(spawned).toEqual([first, second]);
+	expect(blocks.slice(1).map(block => block.block_id)).toEqual(['viewer-1']);
+	await command('on');
+	expect(spawned.slice(2).sort()).toEqual([afterOff, first].sort());
+
+	save('before-switch');
+	switchSession('omp-b');
+	tick();
+	expect(spawned).toHaveLength(4);
 });

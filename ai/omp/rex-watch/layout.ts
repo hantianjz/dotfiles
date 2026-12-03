@@ -97,8 +97,7 @@ export class Layout {
 			const title = paneTitle(agent.title, agent.status);
 			if (existing) {
 				this.setLabel(existing.block, title);
-				this.rex('focus', '-s', this.target, existing.block);
-				return existing.block;
+				return { block: existing.block, reused: true };
 			}
 			const saved = this.#db.query<{ window: string }, [string]>('SELECT window FROM tab WHERE rex=?').get(this.target);
 			const window = blocks.find(block => block.window_id === saved?.window)?.window_id;
@@ -119,13 +118,13 @@ export class Layout {
 				});
 			} catch (error) {
 				const recovered = this.blocks().find(block => block.label === marker);
-				if (recovered) { this.#record(operation, recovered); return recovered.block_id; }
+				if (recovered) { this.#record(operation, recovered); return { block: recovered.block_id, reused: false }; }
 				if (error instanceof RexError && error.rejected) this.#db.run('DELETE FROM pending WHERE rex=?', [this.target]);
 				throw error;
 			}
 			const block = result.block_ids[0];
 			this.#record(operation, { block_id: block, window_id: window ?? result.window_id, label: marker });
-			return block;
+			return { block, reused: false };
 		}).immediate();
 	}
 }
