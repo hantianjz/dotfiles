@@ -134,7 +134,7 @@ test("one workspace document is free; approval covers only the granted workspace
 			s.blocked("edit", { paths, input: paths.map(path => `[${path}#ABCD]\n${operation}`).join("\n") });
 
 		await s.startTurn();
-		for (const path of ["../outside.md", "linked.md", "outside/notes.md", "AGENTS.md", "code.ts"]) {
+		for (const path of ["../outside.md", "linked.md", "outside/notes.md", "AGENTS.md", "code.ts", "~/notes.md", "@/notes.md", "notes\u00a0here.md"]) {
 			expect(await write(path)).toBe(true);
 		}
 		const prompts = s.approvals.length;
@@ -157,9 +157,10 @@ test("one workspace document is free; approval covers only the granted workspace
 		expect(await edit(["code.ts"])).toBe(false);
 		expect(await write("other.ts")).toBe(true);
 		s.approve("write");
-		expect(await write("docs/other.md")).toBe(false);
+		expect(await write("docs/@api+notes.md")).toBe(false);
 		await s.startTurn("Next question");
-		expect(await edit(["docs/other.md"])).toBe(false);
+		expect(await write("./docs/@api+notes.md")).toBe(false);
+		expect(await edit(["docs/@api+notes.md"])).toBe(false);
 		expect(await write("docs/third.md")).toBe(true);
 		await s.hook("session_switch");
 		expect(await write("code.ts")).toBe(true);

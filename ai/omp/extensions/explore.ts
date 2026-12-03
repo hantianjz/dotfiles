@@ -50,7 +50,9 @@ function escapeHtml(text: string): string {
 }
 
 async function regularWorkspacePath(cwd: string, path: string): Promise<string | undefined> {
-	if (path !== path.trim() || !/^[\p{L}\p{M}\p{N}_./ -]+$/u.test(path) || path.split("/").includes("..")) return;
+	// Omp can reinterpret aliases, selectors, and Unicode whitespace before a write.
+	if (path !== path.trim() || /^(?:@?~|@\/|\/\/|[\["'])|[:?\\]|[^\S ]/u.test(path)
+		|| path.search(UNSAFE_DISPLAY) !== -1 || path.split("/").includes("..")) return;
 	const target = resolve(cwd, path);
 	const parts = relative(cwd, target).split(sep);
 	if (parts[0] === ".." || !parts[0]) return;
