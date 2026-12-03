@@ -34,6 +34,22 @@ Explore allows built-in reads, searches, and web research. During discussion, Om
 
 Generic shell and code execution, browser control, integration tools, and delegation stay blocked. Scratch experiments always show the Bash script and time limit for approval, including temporary scripts and longer runs. The limit defaults to 15 seconds and can be increased to 300 seconds with approval. The script runs in a private temporary directory, with `$EXPLORE_REPO` pointing to the checkout. Approve only read-only probes that write disposable files in scratch. The process has your filesystem and network permissions; this is not an OS sandbox. User-run commands are not restricted.
 
+## Watch Omp work in Rex
+
+Run this from a Rex terminal in the project directory to start a separate Omp session in a named background tab:
+
+```fish
+rex window new -s "$REX_BLOCK" -c "$PWD" --focus=false 'Fix login redirect' -- omp
+```
+
+Rex calls a tab a window and its terminal pane a block. `-s "$REX_BLOCK"` targets the Rex session that contains the calling terminal. `--focus=false` leaves the current tab active. The new Omp process has its own conversation and does not return results to the calling Omp session automatically. The command does not isolate the checkout.
+
+To inspect native Omp subagents, open Agent Hub with `Alt+A` or `Ctrl+S`. Press `/` to filter by agent name, `Enter` to focus the selected agent, and `Esc` from an empty editor to return to the main conversation without interrupting work. Focusing a parked or killed agent revives it. Both tracked Omp profiles enable live subagent previews.
+
+After `./setup` and `/restart`, run `/rex-watch` from the main Omp session inside Rex. Filter by task or agent name, then choose a saved subagent. New viewers open without changing focus. They share one **Rex Watch** tab per Rex session. Selecting an already open agent focuses its pane. Close or reopen individual panes using normal Rex controls and `/rex-watch`.
+
+Rex Watch shows recent saved assistant messages and tool activity, not token streaming or raw tool results. A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
+
 ## Backup and restore
 
 `bin/omp-backup` invokes **uv directly** through `#!/usr/bin/env -S uv run --script`. PEP 723 metadata declares Python >=3.11 and no Python package dependencies. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on both machines and put it on `PATH`; uv selects or downloads a compatible Python. Initial Python provisioning can need network access. Repository setup does not install uv.

@@ -141,12 +141,13 @@ for _, scenario in ipairs({
   local links, retired_links = {}, {}
   local display_link
   local explore_path = agent_home .. "/.omp/agent/extensions/explore.ts"
+  local rex_watch_path = agent_home .. "/.omp/agent/extensions/rex-watch.ts"
   for _, package in ipairs(manifest.PACKAGES) do
     if package.spec == "local.symlink@r0" then
       for _, link in ipairs(package.options.links) do
         if link.dest == agent_home .. "/.config/aerospace/work-displays.swift" then display_link = link end
         if link.dest == omp_config then table.insert(links, link) end
-        if link.dest == explore_path then table.insert(links, link) end
+        if link.dest == explore_path or link.dest == rex_watch_path then table.insert(links, link) end
         for _, destination in ipairs(destinations) do
           if link.dest == agent_home .. destination then table.insert(links, link) end
         end
@@ -162,7 +163,7 @@ for _, scenario in ipairs({
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
-  assert(#links == #destinations + 1 + (scenario.config and 1 or 0), "profile must select the expected agent links")
+  assert(#links == #destinations + 2 + (scenario.config and 1 or 0), "profile must select the expected agent links")
   dofile(root .. "/envy/local.symlink@r0.lua")
   local link_opts = { links = links, retired_links = retired_links }
   if not SETUP.links.CHECK(nil, link_opts) then
@@ -171,6 +172,8 @@ for _, scenario in ipairs({
   assert(SETUP.links.CHECK(nil, link_opts), "agent links must converge")
   assert(run("readlink " .. quote(explore_path)).stdout == root .. "/ai/omp/extensions/explore.ts\n",
     "Envy must install the Explore extension")
+  assert(run("readlink " .. quote(rex_watch_path)).stdout == root .. "/ai/omp/extensions/rex-watch.ts\n",
+    "Envy must install the Rex Watch extension")
   for _, destination in ipairs(destinations) do
     run("cmp " .. quote(root .. scenario.expected) .. " " .. quote(agent_home .. destination))
   end
