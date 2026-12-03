@@ -97,6 +97,7 @@ local SYMLINKS = {
   { source = AGENT_INSTRUCTIONS,                    dest = HOME .. "/.agents/AGENTS.md" },
   { source = AGENT_INSTRUCTIONS,                    dest = HOME .. "/.omp/agent/AGENTS.md" },
   { source = ROOT .. "/ai/omp/commands/discussion.md", dest = HOME .. "/.omp/agent/commands/discussion.md" },
+  { source = ROOT .. "/ai/omp/extensions/explore.ts",  dest = HOME .. "/.omp/agent/extensions/explore.ts" },
   { source = ROOT .. "/fish",                       dest = HOME .. "/.config/fish" },
   { source = ROOT .. "/config/shellrc/bashrc",      dest = HOME .. "/.bashrc" },
   { source = ROOT .. "/nvim",                       dest = HOME .. "/.config/nvim" },

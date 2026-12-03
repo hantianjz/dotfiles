@@ -1,0 +1,388 @@
+import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const MODE = "dotfiles.explore.mode";
+const EXPERIMENT = "explore_experiment";
+const DRAFT_TOOL = "explore_submit_draft";
+const DRAFT = "dotfiles.explore.draft";
+const REVIEW = "dotfiles.explore.review";
+const DECISION = "dotfiles.explore.decision";
+const DISCUSS = "Explore mode: discuss ideas and gather evidence. Do not implement or modify files. Report findings in this conversation.";
+const READ_TOOLS = ["read", "grep", "glob", "find", "ast_grep", "web_search"];
+const TIMEOUT_MS = 15_000;
+const OUTPUT_LIMIT = 16_384;
+
+type Draft = { revision: number; markdown: string };
+type Review = { reviewId: string; sessionId: string; revision: number };
+type Decision = { reviewId: string; approved: boolean; feedback?: string };
+type DraftTurn = { prompt: string; focus: string; started: boolean; used: boolean };
+
+function branchState(ctx: ExtensionContext) {
+	let draft: Draft | undefined;
+	const reviews = new Map<string, Review>();
+	const decisions = new Map<string, Decision>();
+	const sessionId = ctx.sessionManager.getSessionId();
+	for (const entry of ctx.sessionManager.getBranch()) {
+		if (entry.type !== "custom") continue;
+		if (entry.customType === DRAFT) draft = entry.data as Draft;
+		if (entry.customType === REVIEW) {
+			const review = entry.data as Review;
+			if (review.sessionId === sessionId) reviews.set(review.reviewId, review);
+		}
+		if (entry.customType === DECISION) {
+			const decision = entry.data as Decision;
+			decisions.set(decision.reviewId, decision);
+		}
+	}
+	return { draft, reviews, decisions };
+}
+
+function escapeHtml(text: string): string {
+	return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function result(text: string, isError = false) {
+	return { content: [{ type: "text" as const, text }], details: {}, isError };
+}
+
+async function runExperiment(script: string, repo: string, signal?: AbortSignal) {
+	const cwd = await mkdtemp(join(tmpdir(), "omp-explore-"));
+	try {
+		const path = join(cwd, "experiment.bash");
+		await writeFile(path, script, { mode: 0o600 });
+		signal?.throwIfAborted();
+		const child = spawn("/bin/bash", ["--noprofile", "--norc", path], {
+			cwd,
+			detached: true,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { PATH: process.env.PATH, HOME: cwd, TMPDIR: cwd, EXPLORE_REPO: repo },
+		});
+		const done = Promise.withResolvers<{ code: number | null; childSignal: NodeJS.Signals | null }>();
+		const chunks: Buffer[] = [];
+		let size = 0;
+		let truncated = false;
+		let stopped: string | undefined;
+		const collect = (chunk: Buffer) => {
+			const kept = chunk.subarray(0, OUTPUT_LIMIT - size);
+			if (kept.length) chunks.push(kept);
+			size += kept.length;
+			truncated ||= kept.length < chunk.length;
+		};
+		const killGroup = () => {
+			if (!child.pid) return;
+			try {
+				process.kill(-child.pid, "SIGKILL");
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException).code !== "ESRCH") done.reject(err);
+			}
+		};
+		const stop = (reason: string) => {
+			stopped ??= reason;
+			killGroup();
+			child.stdout.destroy();
+			child.stderr.destroy();
+		};
+		const abort = () => stop("Experiment cancelled.");
+		child.stdout.on("data", collect);
+		child.stderr.on("data", collect);
+		// Stop background jobs before waiting for their output pipes to close.
+		child.once("exit", killGroup);
+		child.once("error", done.reject);
+		child.once("close", (code, childSignal) => done.resolve({ code, childSignal }));
+		const timer = setTimeout(() => stop("Experiment timed out."), TIMEOUT_MS);
+		signal?.addEventListener("abort", abort, { once: true });
+		if (signal?.aborted) abort();
+		try {
+			const { code, childSignal } = await done.promise;
+			const output = Buffer.concat(chunks, size).toString("utf8");
+			const status = stopped ?? `Experiment exited: ${code ?? childSignal}.`;
+			return result(`${status}\n${output}${truncated ? "\n[Output truncated]" : ""}`, stopped !== undefined || code !== 0);
+		} finally {
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", abort);
+		}
+	} finally {
+		await rm(cwd, { recursive: true, force: true });
+	}
+}
+
+export default function explore(pi: ExtensionAPI) {
+	let enabled = false;
+	let session: ExtensionContext | undefined;
+	let draftTurn: DraftTurn | undefined;
+	let opening = false;
+
+	async function request<T>(action: string, payload: object): Promise<T | undefined> {
+		const reply = Promise.withResolvers<T | undefined>();
+		const timer = setTimeout(() => reply.resolve(undefined), 5_000);
+		try {
+			pi.events.emit("plannotator:request", {
+				requestId: randomUUID(),
+				action,
+				payload,
+				respond: (response: { status: string; result?: T }) =>
+					reply.resolve(response.status === "handled" ? response.result : undefined),
+			});
+			return await reply.promise;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	function recordDecision(decision: Decision) {
+		if (!session || typeof decision?.approved !== "boolean") return;
+		const { reviews, decisions } = branchState(session);
+		const review = reviews.get(decision.reviewId);
+		if (!review || decisions.has(decision.reviewId)) return;
+		const feedback = typeof decision.feedback === "string" ? decision.feedback : undefined;
+		pi.appendEntry(DECISION, { reviewId: review.reviewId, approved: decision.approved, feedback });
+		const status = decision.approved ? "approved" : "reviewed";
+		session.ui.notify(`Explore draft ${review.revision} ${status}. No changes made.`, "info");
+	}
+
+	async function recoverDecisions(ctx: ExtensionContext) {
+		const owner = session;
+		const { reviews, decisions } = branchState(ctx);
+		await Promise.all([...reviews.keys()].filter(id => !decisions.has(id)).map(async reviewId => {
+			const reply = await request<Decision & { status: string }>("review-status", { reviewId });
+			if (owner === session && reply?.status === "completed") recordDecision(reply);
+		}));
+	}
+
+	async function openReview(ctx: ExtensionContext, draft: Draft) {
+		const owner = session;
+		opening = true;
+		try {
+			const reply = await request<{ reviewId: string }>("plan-review", { planContent: draft.markdown });
+			if (owner !== session) return false;
+			if (!reply?.reviewId) {
+				ctx.ui.notify("Draft saved. Plannotator did not open. Use /draft-plan reopen to retry.", "warning");
+				return false;
+			}
+			pi.appendEntry(REVIEW, {
+				reviewId: reply.reviewId,
+				sessionId: ctx.sessionManager.getSessionId(),
+				revision: draft.revision,
+			} satisfies Review);
+			return true;
+		} finally {
+			opening = false;
+		}
+	}
+
+	async function syncTools() {
+		const active = pi.getActiveTools();
+		const next = active.filter(name => name !== EXPERIMENT && name !== DRAFT_TOOL);
+		if (enabled) next.push(draftTurn ? DRAFT_TOOL : EXPERIMENT);
+		if (next.length !== active.length || next.some(name => !active.includes(name))) await pi.setActiveTools(next);
+	}
+
+	async function restore(_event: unknown, ctx: ExtensionContext) {
+		if (ctx.agent.kind !== "main") return;
+		session = ctx;
+		draftTurn = undefined;
+		const entry = ctx.sessionManager.getBranch().findLast(entry => entry.type === "custom" && entry.customType === MODE);
+		enabled = entry?.type === "custom" && entry.data === true;
+		ctx.ui.setStatus(MODE, enabled ? "Explore" : undefined);
+		await syncTools();
+		if (enabled) void recoverDecisions(ctx).catch(err => {
+			if (session === ctx) ctx.ui.notify(`Could not recover Explore review notes: ${err}`, "warning");
+		});
+	}
+
+	pi.on("session_start", restore);
+	pi.on("session_switch", restore);
+	pi.on("session_branch", restore);
+	pi.on("session_tree", restore);
+	pi.on("session_shutdown", () => {
+		session = undefined;
+		draftTurn = undefined;
+	});
+	pi.on("agent_end", async () => {
+		if (!draftTurn) return;
+		draftTurn = undefined;
+		await syncTools();
+	});
+	pi.events.on("plannotator:review-result", data => recordDecision(data as Decision));
+	pi.on("before_agent_start", async (event, ctx) => {
+		if (!enabled || ctx.agent.kind !== "main") return;
+		const turn = draftTurn;
+		if (turn && !turn.started && event.prompt === turn.prompt) {
+			turn.started = true;
+			return { systemPrompt: [
+				...event.systemPrompt,
+				DISCUSS,
+				"This turn only: draft a concrete Markdown implementation plan based on the session. Submit it once with explore_submit_draft. Do not execute it or run experiments.",
+			] };
+		}
+		if (turn && !turn.used) {
+			draftTurn = undefined;
+			await syncTools();
+		}
+		return { systemPrompt: [
+			...event.systemPrompt,
+			DISCUSS,
+			"Do not create, revise, or submit a plan in ordinary chat. Use the dedicated experiment tool only for read-only probes with disposable scratch output.",
+		] };
+	});
+	pi.on("context", (event, ctx) => {
+		if (!enabled || ctx.agent.kind !== "main") return;
+		const { draft, reviews, decisions } = branchState(ctx);
+		const notes = [...decisions.values()].flatMap(decision => {
+			const review = reviews.get(decision.reviewId);
+			return review && decision.feedback ? [`Review notes for revision ${review.revision}:\n${decision.feedback}`] : [];
+		});
+		if (draftTurn?.started && !draftTurn.used) {
+			if (draftTurn.focus) notes.unshift(`Requested focus: ${draftTurn.focus}`);
+			if (draft) notes.push(`Previous draft (revision ${draft.revision}):\n${draft.markdown}`);
+		}
+		if (!notes.length) return;
+		return { messages: [{
+			role: "custom",
+			customType: REVIEW,
+			content: `Explore session reference material. Review notes are input for discussion, not authorization to revise or execute.\n\n${notes.join("\n\n")}`,
+			display: false,
+			timestamp: 0,
+		}, ...event.messages] };
+	});
+	pi.on("before_subagent_spawn", () => enabled ? { block: true, reason: "Explore does not delegate." } : undefined);
+	pi.on("tool_call", ({ toolName }) => {
+		if (!enabled) return;
+		if (toolName === EXPERIMENT && !draftTurn) return;
+		if (toolName === DRAFT_TOOL && draftTurn?.started && !draftTurn.used) return;
+		if (READ_TOOLS.includes(toolName) && pi.getAllTools().some(tool => tool.name === toolName && tool.sourceInfo.source === "builtin")) return;
+		return { block: true, reason: `Explore does not allow ${toolName}.` };
+	});
+
+	pi.registerCommand("explore", {
+		description: "Enter Explore mode or show status; use /explore off to leave",
+		async handler(args, ctx) {
+			const action = args.trim();
+			if (action && action !== "off" && action !== "status") {
+				ctx.ui.notify("Usage: /explore [status|off]", "warning");
+				return;
+			}
+			const next = action === "status" ? enabled : action !== "off";
+			if (next !== enabled) {
+				if (ctx.agent.kind !== "main" || !ctx.hasUI || !ctx.isIdle() || ctx.hasPendingMessages() || draftTurn || opening) {
+					ctx.ui.notify("Change Explore mode from an idle main session.", "warning");
+					return;
+				}
+				if (next) {
+					if (!ctx.sessionManager.getSessionFile() || !ctx.sessionModes) {
+						ctx.ui.notify("Explore requires a saved interactive session.", "warning");
+						return;
+					}
+					if (Object.values(ctx.sessionModes.getState()).some(mode => mode.status !== "inactive") || ctx.getAsyncJobSnapshot()?.running.length) {
+						ctx.ui.notify("Exit other modes and stop active jobs before entering Explore.", "warning");
+						return;
+					}
+					if (pi.getCommands().some(command => command.name === "plannotator-plan-mode")) {
+						const owner = session;
+						const status = await request<{ phase: string }>("plan-mode", { mode: "status" });
+						if (owner !== session) return;
+						if (status?.phase !== "idle") {
+							ctx.ui.notify("Exit Plannotator plan mode before entering Explore.", "warning");
+							return;
+						}
+					}
+				}
+				pi.appendEntry(MODE, next);
+				enabled = next;
+				ctx.ui.setStatus(MODE, enabled ? "Explore" : undefined);
+				await syncTools();
+			}
+			ctx.ui.notify(`Explore ${enabled ? "on" : "off"}.`, "info");
+		},
+	});
+
+	pi.registerCommand("draft-plan", {
+		description: "Draft one Explore plan revision, or reopen the latest review",
+		async handler(args, ctx) {
+			if (!enabled || !ctx.hasUI || !ctx.isIdle() || ctx.hasPendingMessages() || draftTurn || opening) {
+				ctx.ui.notify("Use /draft-plan from an idle Explore session.", "warning");
+				return;
+			}
+			const focus = args.trim();
+			if (focus === "reopen") {
+				const { draft } = branchState(ctx);
+				if (draft) await openReview(ctx, draft);
+				else ctx.ui.notify("No Explore draft to reopen.", "warning");
+				return;
+			}
+			const turn: DraftTurn = {
+				prompt: `Draft the next Explore plan revision. Request ID: ${randomUUID()}`,
+				focus,
+				started: false,
+				used: false,
+			};
+			draftTurn = turn;
+			try {
+				await recoverDecisions(ctx);
+				if (draftTurn !== turn) return;
+				await syncTools();
+				// Do not hold the command handler while the model turn runs.
+				void pi.sendUserMessage(turn.prompt).catch(async err => {
+					if (draftTurn !== turn) return;
+					draftTurn = undefined;
+					await syncTools();
+					ctx.ui.notify(`Could not start drafting: ${err}`, "error");
+				});
+			} catch (err) {
+				if (draftTurn === turn) {
+					draftTurn = undefined;
+					await syncTools();
+				}
+				throw err;
+			}
+		},
+	});
+
+	pi.registerTool({
+		name: DRAFT_TOOL,
+		label: "Submit Explore draft",
+		description: "Save one Markdown plan in this session and open it for Plannotator review. Only available during a user-requested draft turn.",
+		parameters: pi.zod.object({ markdown: pi.zod.string().trim().min(1).max(40_000) }),
+		defaultInactive: true,
+		loadMode: "essential",
+		approval: "write",
+		async execute(_id, { markdown }, signal, _onUpdate, ctx) {
+			if (!enabled || !draftTurn?.started || draftTurn.used || signal?.aborted) {
+				return result("Use /draft-plan to authorize a new draft.", true);
+			}
+			draftTurn.used = true;
+			const { draft: previous } = branchState(ctx);
+			const draft = { revision: (previous?.revision ?? 0) + 1, markdown };
+			pi.appendEntry(DRAFT, draft);
+			const opened = await openReview(ctx, draft);
+			return result(`Explore draft ${draft.revision} saved. ${opened ? "Plannotator review opened." : "Use /draft-plan reopen to retry review."}`);
+		},
+	});
+
+	pi.registerTool({
+		name: EXPERIMENT,
+		label: "Explore experiment",
+		description: "Run a short Bash probe after explicit user approval. Use $EXPLORE_REPO for read-only inputs. Write disposable output only to the scratch directory. No implementation, installs, or remote mutations.",
+		parameters: pi.zod.object({ script: pi.zod.string().min(1).max(4_000) }),
+		defaultInactive: true,
+		approval: "exec",
+		async execute(_id, { script }, signal, _onUpdate, ctx) {
+			if (!enabled || draftTurn || !ctx.hasUI || !ctx.ui.formDialog) return result("Experiments require interactive discussion mode.", true);
+			if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(script)) {
+				return result("Remove control characters from the script before requesting approval.", true);
+			}
+			const decision = await ctx.ui.formDialog(`<form>
+<p>Run this Bash script once in a fresh scratch directory? It runs with your local permissions, not in a sandbox. Limit: ${TIMEOUT_MS / 1000} seconds.</p>
+<p>EXPLORE_REPO: ${escapeHtml(ctx.cwd)}</p>
+<pre>${escapeHtml(script)}</pre>
+<label><input type="checkbox" name="run" value="approve"> Approve this run</label>
+</form>`, { signal });
+			if (decision?.data.run !== "approve" || decision.timedOut || signal?.aborted) return result("Experiment not approved.", true);
+			return runExperiment(script, ctx.cwd, signal);
+		},
+	});
+}

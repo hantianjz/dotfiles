@@ -2,7 +2,7 @@
 
 ## What this repository already manages
 
-- Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions and the `/discussion` command.
+- Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions, `/discussion`, and the Explore extension.
 - `personal` links `ai/omp/config.yml`; `work` links `ai/work/omp/config.yml`. Without a selected profile, setup leaves local preferences unmanaged.
 - Both profiles install the Plannotator CLI with Inbox support and `@plannotator/pi-extension`. The CLI installer runs in binary-only mode; it does not configure other agents. Only `personal` verifies the detached Ponytail/Caveman skills.
 - Work setup copies `ai/work/omp/plannotator.json` into the active Plannotator data directory if `config.json` is absent. Later runs preserve local changes. The seed excludes Inbox history, notification permission and browser preferences.
@@ -20,6 +20,17 @@ PLANNOTATOR_INBOX_CONNECT=0 plannotator inbox --open
 ```
 
 Use `~/.local/bin/plannotator` if the CLI is not on `PATH`. This enables the local Inbox without configuring other agents. Run `/restart` in Oh My Pi to load its Inbox tool. Sign in to model providers separately with `omp login`.
+
+## Explore and review a plan
+
+Run the normal Envy setup for your profile, then `/restart` Omp. Both profiles link `ai/omp/extensions/explore.ts` into `~/.omp/agent/extensions/`. Explore requires a saved interactive Omp session and uses the installed Plannotator extension for browser review.
+
+1. Run `/explore` from an idle session. Exit other modes and stop active jobs first. Discuss and collect evidence in regular chat; Omp saves the conversation and tool results in the session.
+2. Run `/draft-plan [focus]` when ready. Omp saves one Markdown revision with the session, opens Plannotator, and returns to discussion. Use `/draft-plan reopen` to show the same revision without changing it.
+3. Close the review or send feedback. Feedback and approval are recorded for the reviewed revision and never start work. Run `/draft-plan` again to incorporate feedback and any new discussion.
+4. Run `/explore off` to restore normal tool access. `/explore status` shows whether Explore is active. Resuming a session restores its mode and drafts.
+
+Explore allows built-in reads, searches, and web research. Project edits, generic shell and code execution, browser control, integration mutations, and delegation are blocked for the agent. A scratch experiment shows the Bash script for approval each time. It runs for up to 15 seconds in a private temporary directory, with `$EXPLORE_REPO` pointing to the checkout. Approve only read-only probes that write disposable files in scratch. The process still has your filesystem and network permissions; this is not an OS sandbox. User-run commands are not restricted.
 
 ## Backup and restore
 
@@ -83,6 +94,7 @@ Paths below are relative to the home directory. Keep repository-owned symlinks m
 | --- | --- | --- |
 | `.omp/agent/config.yml` | Global OMP preferences | Include only if not linked to this checkout |
 | `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./setup`; include local, unmanaged files |
+| `.omp/agent/extensions/explore.ts` | Managed Explore mode | Recreate with `./setup`; include local, unmanaged files |
 | `.omp/plugins/package.json` | Installed plugin sources | Include |
 | `.omp/plugins/bun.lock` | Exact plugin resolutions | Include; rebuild dependencies on the target OS |
 | `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include |
