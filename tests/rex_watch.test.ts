@@ -128,15 +128,18 @@ function watchFixture() {
 	const origin = 'block:origin';
 	const rex = mockRex(origin);
 	const hooks = new Map<string, Function>();
-	const commands = new Map<string, Function>();
+	const commands = new Map<string, { handler: Function; getArgumentCompletions: (prefix: string) => { value: string; description: string }[] | null }>();
 	let tick!: () => void;
 	let session = 'omp-a';
 	const file = () => join(root, `${session}.jsonl`);
-	function save(name: string, parent = file()) {
+	function save(name: string, parent = file(), task = '') {
 		const dir = parent.slice(0, -6);
 		mkdirSync(dir, { recursive: true });
 		const transcript = join(dir, `${name}.jsonl`);
-		writeFileSync(transcript, JSON.stringify({ type: 'session', id: name, parentSession: parent }) + '\n');
+		writeFileSync(transcript, [
+			{ type: 'session', id: name, parentSession: parent },
+			{ type: 'session_init', task },
+		].map(row => JSON.stringify(row)).join('\n') + '\n');
 		return transcript;
 	}
 	const previousBlock = process.env.REX_BLOCK;
@@ -147,22 +150,24 @@ function watchFixture() {
 		if (previousBlock === undefined) delete process.env.REX_BLOCK; else process.env.REX_BLOCK = previousBlock;
 		if (previousState === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = previousState;
 	});
+	const picks: string[][] = [];
 	const ctx = {
 		mode: 'tui', agent: { kind: 'main' },
 		sessionManager: { getSessionId: () => session, getSessionFile: file },
 		setInterval: (callback: () => void) => { tick = callback; },
 		getAsyncJobSnapshot: () => ({ running: [{ type: 'task', id: 'worker' }] }),
-		ui: { select: async (_title: string, options: string[]) => options[0], notify: () => {} },
+		ui: { select: async (_title: string, options: string[]) => { picks.push(options); return options[0]; }, notify: () => {} },
 	};
 	rexWatch({
 		events: { on: () => {} },
 		on: (name: string, handler: Function) => hooks.set(name, handler),
-		registerCommand: (name: string, { handler }: { handler: Function }) => commands.set(name, handler),
+		registerCommand: (name: string, options: Parameters<typeof commands.set>[1]) => commands.set(name, options),
 	} as never);
-	const command = (query: string) => commands.get('rex-watch')!(query, ctx);
+	const watch = commands.get('rex-watch')!;
 	hooks.get('session_start')!({}, ctx);
 	return {
-		...rex, save, command, tick: () => tick(),
+		...rex, save, picks, command: (query: string) => watch.handler(query, ctx),
+		complete: watch.getArgumentCompletions, tick: () => tick(),
 		switchSession: (next: string) => { session = next; hooks.get('session_switch')!({}, ctx); },
 	};
 }
@@ -210,4 +215,30 @@ test('automatic watch starts before any transcripts, honors off, and resets on s
 	switchSession('omp-b');
 	tick();
 	expect(spawned).toHaveLength(4);
+});
+
+test('composer suggests matching subagents and submits an exact choice without the picker', async () => {
+	const { save, complete, command, spawned, picks, switchSession } = watchFixture();
+	expect(complete('')).toBeNull();
+	const worker = save('worker', undefined, 'Review the login flow');
+	const nested = save('nested', worker, 'Review the login tests');
+	const reserved = save('on', undefined, 'Check automatic mode');
+
+	const choices = complete('LOGIN')!;
+	expect(choices.map(({ value, description }) => [value, description])).toEqual([
+		['worker', '[Running] Review the login flow'],
+		['worker.nested', '[Saved] Review the login tests'],
+	]);
+	await command(choices[0].value);
+	await command(complete('automatic')![0].value);
+	expect(spawned).toEqual([worker, reserved]);
+	expect(picks).toEqual([]);
+	await command('login tests');
+	expect(spawned).toEqual([worker, reserved, nested]);
+	expect(picks).toHaveLength(1);
+
+	switchSession('omp-b');
+	expect(complete('login')).toBeNull();
+	save('new-agent', undefined, 'Review login again');
+	expect(complete('login')!.map(choice => choice.value)).toEqual(['new-agent']);
 });

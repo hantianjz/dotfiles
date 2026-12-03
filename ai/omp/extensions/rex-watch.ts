@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { type Agent, Layout, paneTitle, type Rex, rexCommand } from '../rex-watch/layout';
 import { label, object, records, source } from '../rex-watch/viewer';
 
-type SavedAgent = Agent & { updated: number; transcriptId: string; search: string };
+type SavedAgent = Agent & { argument: string; updated: number; transcriptId: string; search: string };
 type WatchSession = { file: string; session: string; origin: string; rex: Rex; target: string };
 
 function taskText(entries: Record<string, unknown>[]) {
@@ -39,6 +39,7 @@ function savedAgents(parent: string, seen?: ReadonlySet<string>) {
 			const summary = detail.replace(/^Complete the assignment below,\s*thoroughly:\s*/i, '').replace(/^# Target\s*/i, '');
 			return {
 				id, file, transcriptId: session.id, search: detail.slice(0, 4096),
+				argument: /^(on|off)$/.test(id) ? `agent:${id}` : id,
 				title: label(typeof title === 'string' && title.trim() ? title : summary) || id,
 				updated: fstatSync(fd).mtimeMs, status: 'Saved',
 			};
@@ -81,11 +82,12 @@ function runningTasks(ctx: ExtensionContext) {
 }
 
 async function chooseAgent(ctx: ExtensionContext, scope: WatchSession, candidates: SavedAgent[], query: string) {
+	const exact = candidates.find(agent => agent.argument === query);
+	if (exact) return exact;
 	const filter = (query || await ctx.ui.input('Filter agents (leave empty to show all)'))?.trim().toLowerCase();
 	if (filter === undefined) return;
-	const matches = candidates.filter(agent => `${agent.id} ${agent.title} ${agent.search}`.toLowerCase().includes(filter));
+	const matches = candidates.filter(agent => agent.search.includes(filter));
 	if (!matches.length) throw new Error('No saved subagents match that filter');
-	matches.sort((a, b) => Number(b.status === 'Running') - Number(a.status === 'Running') || b.updated - a.updated);
 	const layout = new Layout(scope.rex, scope.target);
 	let visible: Set<string>;
 	try {
@@ -104,7 +106,7 @@ async function chooseAgent(ctx: ExtensionContext, scope: WatchSession, candidate
 export default function rexWatch(pi: ExtensionAPI) {
 	const states = new Map<string, { status: string; title?: string }>();
 	const watched = new Map<string, { id: string; target: string; block: string; title: string; status: string }>();
-	let activeSession: string | undefined;
+	let interactive: ExtensionContext | undefined;
 	let automatic: (WatchSession & { seen: Set<string> }) | undefined;
 	let selecting = false;
 	const lifecycle: Record<string, string> = { started: 'Running', completed: 'Done', failed: 'Failed', idle: 'Idle', parked: 'Parked', aborted: 'Aborted' };
@@ -112,6 +114,20 @@ export default function rexWatch(pi: ExtensionAPI) {
 	function agentState(agent: { id: string; title: string }, file: string, running: ReadonlySet<string>) {
 		const state = states.get(file);
 		return { status: state?.status ?? (running.has(agent.id) ? 'Running' : 'Saved'), title: state?.title ?? agent.title };
+	}
+
+	function listAgents(ctx: ExtensionContext) {
+		const file = ctx.sessionManager.getSessionFile();
+		if (!file) return;
+		const found = savedAgents(file);
+		if (!found?.candidates.length) return;
+		const running = runningTasks(ctx);
+		for (const agent of found.candidates) {
+			Object.assign(agent, agentState(agent, agent.file, running));
+			agent.search = `${agent.argument} ${agent.title} ${agent.search}`.toLowerCase();
+		}
+		found.candidates.sort((a, b) => Number(b.status === 'Running') - Number(a.status === 'Running') || b.updated - a.updated);
+		return found;
 	}
 
 	function openAgents(scope: WatchSession, root: string, agents: SavedAgent[], running: ReadonlySet<string>, seen?: Set<string>) {
@@ -140,14 +156,15 @@ export default function rexWatch(pi: ExtensionAPI) {
 	pi.events.on('task:subagent:lifecycle', (value: unknown) => {
 		const event = object(value);
 		const status = typeof event.status === 'string' ? lifecycle[event.status] : undefined;
-		if (!activeSession || typeof event.sessionFile !== 'string' || !status) return;
+		if (!interactive || typeof event.sessionFile !== 'string' || !status) return;
 		const title = typeof event.description === 'string' ? label(event.description) : undefined;
 		states.set(event.sessionFile, { status, title: title || states.get(event.sessionFile)?.title });
 	});
 
 	pi.on('session_start', (_event, ctx) => {
 		if (ctx.agent.kind !== 'main' || ctx.mode !== 'tui') return;
-		activeSession = ctx.sessionManager.getSessionId();
+		if (!process.env.REX_BLOCK?.startsWith('block:')) return;
+		interactive = ctx;
 		ctx.setInterval(() => {
 			if (!automatic && !watched.size) return;
 			const running = runningTasks(ctx);
@@ -171,8 +188,8 @@ export default function rexWatch(pi: ExtensionAPI) {
 		}, 1000);
 	});
 	pi.on('session_switch', (_event, ctx) => {
-		if (ctx.agent.kind !== 'main') return;
-		activeSession = ctx.sessionManager.getSessionId();
+		if (!interactive || ctx.agent.kind !== 'main') return;
+		interactive = ctx;
 		automatic = undefined;
 		states.clear();
 		watched.clear();
@@ -180,6 +197,16 @@ export default function rexWatch(pi: ExtensionAPI) {
 
 	pi.registerCommand('rex-watch', {
 		description: 'Watch a saved subagent in Rex, or use on/off for automatic panes',
+		getArgumentCompletions: prefix => {
+			if (!interactive) return null;
+			try {
+				const found = listAgents(interactive);
+				const filter = prefix.trim().toLowerCase();
+				return found?.candidates.filter(agent => agent.search.includes(filter)).map(agent => ({
+					value: agent.argument, label: label(agent.id), description: paneTitle(agent.title, agent.status),
+				})) ?? null;
+			} catch { return null; }
+		},
 		handler: async (query, ctx) => {
 			if (selecting) return;
 			selecting = true;
@@ -204,10 +231,8 @@ export default function rexWatch(pi: ExtensionAPI) {
 					return;
 				}
 
-				const found = savedAgents(scope.file);
-				if (!found?.candidates.length) throw new Error('No saved subagent transcripts in this session');
-				const jobs = runningTasks(ctx);
-				for (const agent of found.candidates) Object.assign(agent, agentState(agent, agent.file, jobs));
+				const found = listAgents(ctx);
+				if (!found) throw new Error('No saved subagent transcripts in this session');
 				const agent = await chooseAgent(ctx, scope, found.candidates, action);
 				if (!agent) return;
 				if (ctx.sessionManager.getSessionId() !== scope.session || ctx.sessionManager.getSessionFile() !== scope.file) {
