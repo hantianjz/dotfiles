@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { expect, onTestFinished, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import explore from "../ai/omp/extensions/explore";
@@ -15,6 +15,9 @@ function session(cwd = process.cwd()) {
 	const notifications: string[] = [];
 	let active = ["read", "bash", "write"];
 	let prompt = "";
+	const prompts: string[] = [];
+	let idle = true;
+	let branchEnd: number | undefined;
 	const approvals: string[] = [];
 	let approved: Record<string, string> | undefined;
 	let timedOut = false;
@@ -27,11 +30,16 @@ function session(cwd = process.cwd()) {
 	};
 	const ctx = {
 		agent: { kind: "main" }, hasUI: true, cwd,
-		isIdle: () => true,
+		isIdle: () => idle,
 		hasPendingMessages: () => false,
 		getAsyncJobSnapshot: () => ({ running: Array(jobs).fill({}) }),
 		sessionModes: { getState: () => ({ plan: { status: "inactive" } }) },
-		sessionManager: { getBranch: () => entries, getSessionId: () => sessionId, getSessionFile: () => "saved.jsonl" },
+		sessionManager: {
+			getBranch: () => entries.slice(0, branchEnd),
+			getEntries: () => entries,
+			getSessionId: () => sessionId,
+			getSessionFile: () => "saved.jsonl",
+		},
 		ui: {
 			setStatus: () => {},
 			notify: (message: string) => notifications.push(message),
@@ -64,7 +72,7 @@ function session(cwd = process.cwd()) {
 		appendEntry: (customType: string, data: (typeof entries)[number]["data"]) => entries.push({ type: "custom", customType, data }),
 		registerCommand: (name: string, { handler }: { handler: Function }) => commands.set(name, handler),
 		registerTool: ({ name, execute }: { name: string; execute: Function }) => tools.set(name, execute),
-		sendUserMessage: async (text: string) => { prompt = text; },
+		sendUserMessage: async (text: string) => { prompt = text; prompts.push(text); },
 		zod: { object: (shape: object) => shape, string: () => schema, number: () => schema },
 		events: {
 			on: (name: string, handle: Function) => listeners.set(name, handle),
@@ -82,7 +90,7 @@ function session(cwd = process.cwd()) {
 	} as never);
 	const hook = (name: string, input: object = {}) => hooks.get(name)!(input, ctx);
 	return {
-		hook, entries, opened, statuses, notifications,
+		hook, entries, opened, statuses, notifications, prompts,
 		command: (name: string, args = "") => commands.get(name)!(args, ctx),
 		tool: (name: string, input: object, signal?: AbortSignal) => tools.get(name)!("tool", input, signal, undefined, ctx),
 		blocked: async (toolName: string, input: object = {}) => (await hook("tool_call", { toolName, input }))?.block === true,
@@ -90,6 +98,8 @@ function session(cwd = process.cwd()) {
 		feedback: (decision: object) => listeners.get("plannotator:review-result")!(decision),
 		approve: (field: string, timeout = false) => { approved = { [field]: "approve" }; timedOut = timeout; },
 		setJobs: (count: number) => { jobs = count; },
+		setIdle: (value: boolean) => { idle = value; },
+		rewind: (length: number) => { branchEnd = length; },
 		useSession: (id: string) => { sessionId = id; },
 		setBrowser: (value: boolean) => { available = value; },
 		approvals,
@@ -171,8 +181,11 @@ test("one workspace document is free; approval covers only the granted workspace
 	}
 });
 
-test("one user command grants one draft; feedback, approvals, switches and reopen never revise or run it", async () => {
-	const s = session();
+test("drafts save to .omp/plans; only approval of the current review starts its snapshot", async () => {
+	const cwd = mkdtempSync(join(tmpdir(), "omp-explore-drafts-"));
+	onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+	const s = session(cwd);
+	const plans = join(cwd, ".omp", "plans");
 	await s.hook("session_start");
 	await s.command("explore");
 	await s.command("draft-plan", "rollout");
@@ -184,6 +197,8 @@ test("one user command grants one draft; feedback, approvals, switches and reope
 	expect(s.approvals).toHaveLength(0);
 	expect(await s.blocked(DRAFT)).toBe(false);
 	await s.tool(DRAFT, { markdown: "# First plan" });
+	const [firstFile] = readdirSync(plans);
+	expect(readFileSync(join(plans, firstFile), "utf8")).toBe("# First plan");
 	expect((await s.tool(DRAFT, { markdown: "# Duplicate" })).isError).toBe(true);
 	await s.hook("agent_end");
 	const firstPrompt = s.prompt;
@@ -195,12 +210,13 @@ test("one user command grants one draft; feedback, approvals, switches and reope
 	expect(s.opened).toEqual(["# First plan"]);
 	await s.command("draft-plan", "reopen");
 	expect(s.opened).toEqual(["# First plan", "# First plan"]);
+	expect(readdirSync(plans)).toEqual([firstFile]);
 	s.useSession("session-b");
 	await s.hook("session_switch");
 	s.feedback({ reviewId: "review-2", approved: true, feedback: "Foreign" });
 	expect(s.hook("context", { messages: [] })).toBeUndefined();
 	s.useSession("session-a");
-	s.statuses.set("review-2", { reviewId: "review-2", status: "completed", approved: true, feedback: "Reviewed" });
+	s.statuses.set("review-2", { reviewId: "review-2", status: "completed", approved: false, feedback: "Reviewed" });
 	await s.hook("session_switch");
 	await s.command("draft-plan");
 	await s.startTurn();
@@ -212,6 +228,8 @@ test("one user command grants one draft; feedback, approvals, switches and reope
 	await s.hook("agent_end");
 	expect(s.entries.filter(entry => entry.customType === "dotfiles.explore.draft").map(entry =>
 		typeof entry.data === "object" ? entry.data.markdown : undefined)).toEqual(["# First plan", "# Second plan"]);
+	const [secondFile] = readdirSync(plans).filter(name => name !== firstFile);
+	expect(readFileSync(join(plans, secondFile), "utf8")).toBe("# Second plan");
 	s.setBrowser(true);
 	await s.command("draft-plan", "reopen");
 	expect(s.opened).toEqual(["# First plan", "# First plan", "# Second plan"]);
@@ -219,6 +237,33 @@ test("one user command grants one draft; feedback, approvals, switches and reope
 	await s.hook("session_tree");
 	await s.startTurn();
 	expect(await s.blocked(DRAFT)).toBe(true);
+
+	await s.command("draft-plan", "reopen");
+	const beforeApproval = s.prompts.length;
+	const beforeDecision = s.entries.length;
+	s.feedback({ reviewId: "review-3", approved: true });
+	expect(s.prompts).toHaveLength(beforeApproval);
+	writeFileSync(join(plans, secondFile), "# Edited after review opened");
+	s.setIdle(false);
+	s.feedback({ reviewId: "review-4", approved: true, feedback: "Keep the rollback check" });
+	expect(await s.blocked("bash")).toBe(true);
+	expect(s.prompts).toHaveLength(beforeApproval);
+	s.setIdle(true);
+	await Bun.sleep(150);
+	expect(s.prompt).toContain("# Second plan");
+	expect(s.prompt).toContain("Keep the rollback check");
+	expect(s.prompt).not.toContain("Edited after review opened");
+	expect(await s.blocked("bash")).toBe(false);
+	s.feedback({ reviewId: "review-4", approved: true });
+	await s.hook("session_start");
+	expect(s.prompts).toHaveLength(beforeApproval + 1);
+	expect(await s.blocked("bash")).toBe(false);
+	s.rewind(beforeDecision);
+	s.statuses.set("review-4", { reviewId: "review-4", status: "completed", approved: true });
+	await s.hook("session_tree");
+	await Bun.sleep(0);
+	expect(s.prompts).toHaveLength(beforeApproval + 1);
+	expect(await s.blocked("bash")).toBe(true);
 });
 
 test("scratch approval, output bound, deadlines and cancellation clean up the scratch directory", async () => {
