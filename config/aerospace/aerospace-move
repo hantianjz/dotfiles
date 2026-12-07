@@ -9,15 +9,26 @@ case "$1" in
     *) echo 'usage: aerospace-move left|down|up|right' >&2; exit 2 ;;
 esac
 
-focused=$(aerospace list-windows --focused --format '%{window-id} %{app-bundle-id}') || exit "$?"
+focused=$(aerospace list-windows --focused --format '%{window-id} %{app-pid} %{app-bundle-id}') || exit "$?"
 [ -n "$focused" ] || exit 0
-id=${focused%% *}
+IFS=' ' read -r id pid app <<EOF
+$focused
+EOF
 
-if [ "${focused#* }" = com.superlogical.rex ]; then
+if [ "$app" = com.superlogical.rex ]; then
     windows=$(aerospace list-windows --workspace focused --monitor focused --format '%{window-id}') || exit "$?"
     if [ "$windows" = "$id" ]; then
         export PATH="$PATH:$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS"
-        exec rex do pane.move "direction=$1"
+        clients=$(rex client ls --json) || exit "$?"
+        client=$(printf '%s\n' "$clients" | jq -er --argjson pid "$pid" '
+            [.clients[] | select(.connection_state == "connected"
+                and .info.kind == "app" and .info.platform == "macos"
+                and .principal.transport == "unix" and .principal.pid == $pid)]
+            | if length == 1 then .[0].client_id
+              else error("expected one connected Rex app for PID \($pid)")
+              end
+        ') || exit "$?"
+        exec rex -C "$client" 'do' pane.move "direction=$1"
     fi
 
     # If focus or workspace changed, do not move the old window out of scope.

@@ -157,7 +157,7 @@ Move any real plugin directories out of `config/tmux/plugins` before adopting ma
 
 Common links apply to all supported profiles. On macOS, Envy links `~/.aerospace.toml` and the private helper `~/.config/aerospace/aerospace-move`. The helper is not on `PATH`.
 
-In AeroSpace main mode, Ctrl+Cmd+h/j/k/l moves the focused Rex pane when its window is the only window on the focused monitor's presented workspace. Otherwise, the shortcut moves the focused window in AeroSpace. Windows on other monitors or hidden workspaces do not count. The Rex path requires one connected Rex app with Remote Control enabled; a Rex error does not trigger an AeroSpace move. Service mode still joins AeroSpace windows with the same keys.
+In AeroSpace main mode, Ctrl+Cmd+h/j/k/l moves the focused Rex pane when its window is the only window on the focused monitor's presented workspace. Otherwise, the shortcut moves the focused window in AeroSpace. Windows on other monitors or hidden workspaces do not count. The shortcut targets the local Rex app that owns the focused window, even when other Rex clients are connected. Remote Control must be enabled in that app. A Rex error does not trigger an AeroSpace move. Service mode still joins AeroSpace windows with the same keys.
 
 Ctrl+Cmd+1–5 moves the focused window to that workspace without switching to it.
 
