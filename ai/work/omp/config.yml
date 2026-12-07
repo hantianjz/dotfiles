@@ -38,7 +38,7 @@ tui:
 display:
   pinnedAgents: full
   subagentLivePreview: true
-  hideToolActivity: false
+  toolActivity: detailed
 startup:
   quiet: true
   changelogMode: summary
@@ -115,3 +115,4 @@ proseOnlyThinking: true
 completion:
   notify: "on"
 extendedContext: true
+setupVersion: 3

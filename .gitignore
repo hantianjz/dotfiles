@@ -4,3 +4,5 @@
 .envy/
 .envy-cache-*
 .omp/*
+/ai/omp/config.yml.lock
+/ai/work/omp/config.yml.lock
