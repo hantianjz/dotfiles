@@ -116,3 +116,5 @@ completion:
   notify: "on"
 extendedContext: true
 setupVersion: 3
+dev:
+  autoqaConsent: granted
