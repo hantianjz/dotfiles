@@ -148,7 +148,7 @@ for _, scenario in ipairs({
       for _, link in ipairs(package.options.links) do
         if link.dest == agent_home .. "/.config/aerospace/work-displays.swift" then display_link = link end
         if link.dest == omp_config then table.insert(links, link) end
-        if link.dest == explore_path or link.dest == rex_watch_path or link.dest == rex_read_path then
+        if link.dest == explore_path or link.dest == rex_read_path then
           table.insert(links, link)
         end
         for _, destination in ipairs(destinations) do
@@ -156,7 +156,7 @@ for _, scenario in ipairs({
         end
       end
       for _, link in ipairs(package.options.retired_links) do
-        if link.dest == omp_config then table.insert(retired_links, link) end
+        if link.dest == omp_config or link.dest == rex_watch_path then table.insert(retired_links, link) end
       end
     elseif package.spec == "local.omp@r0" then
       assert(package.options.personal == (scenario.personal == true), "only personal enables the extra OMP setup")
@@ -166,17 +166,18 @@ for _, scenario in ipairs({
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
-  assert(#links == #destinations + 3 + (scenario.config and 1 or 0), "profile must select the expected agent links")
+  assert(#links == #destinations + 2 + (scenario.config and 1 or 0), "profile must select the expected agent links")
   dofile(root .. "/envy/local.symlink@r0.lua")
   local link_opts = { links = links, retired_links = retired_links }
+  run("mkdir -p " .. quote(agent_home .. "/.omp/agent/extensions"))
+  run("ln -s " .. quote(root .. "/ai/omp/extensions/rex-watch.ts") .. " " .. quote(rex_watch_path))
   if not SETUP.links.CHECK(nil, link_opts) then
     run(SETUP.links.INSTALL(nil, link_opts))
   end
   assert(SETUP.links.CHECK(nil, link_opts), "agent links must converge")
   assert(run("readlink " .. quote(explore_path)).stdout == root .. "/ai/omp/extensions/explore.ts\n",
     "Envy must install the Explore extension")
-  assert(run("readlink " .. quote(rex_watch_path)).stdout == root .. "/ai/omp/extensions/rex-watch.ts\n",
-    "Envy must install the Rex Watch extension")
+  run("test ! -e " .. quote(rex_watch_path) .. " && test ! -L " .. quote(rex_watch_path))
   assert(run("readlink " .. quote(rex_read_path)).stdout == root .. "/ai/omp/extensions/rex-read.ts\n",
     "Envy must install the Rex Read extension")
   for _, destination in ipairs(destinations) do

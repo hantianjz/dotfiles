@@ -46,16 +46,6 @@ Rex calls a tab a window and its terminal pane a block. `-s "$REX_BLOCK"` target
 
 To inspect native Omp subagents, open Agent Hub with `Alt+A` or `Ctrl+S`. Press `/` to filter by agent name, `Enter` to focus the selected agent, and `Esc` from an empty editor to return to the main conversation without interrupting work. Focusing a parked or killed agent revives it. Both tracked Omp profiles enable live subagent previews.
 
-After `./bin/setup` and `/restart`, run `/rex-watch` from the main Omp session inside Rex. Filter by task or agent name, then choose a saved subagent. New viewers open without changing focus. They share one **Rex Watch** tab per Rex session. Selecting an already open agent focuses its pane. Close or reopen individual panes using normal Rex controls and `/rex-watch`.
-
-Type `/rex-watch ` with a trailing space to see subagent suggestions in the composer. Type an agent name or task keyword to narrow the list. Press `Tab` to accept a suggestion, then `Enter` to open its pane directly.
-
-Use `/rex-watch on` to open viewers for all saved subagents and automatically open panes as new transcripts appear. `/rex-watch off` stops automatic opening and leaves existing panes open. Closing a viewer does not reopen it during the current run of automatic mode. Switching Omp sessions turns automatic mode off.
-
-Rex Watch shows saved assistant messages and tool activity. It shows file paths for `read`, `edit`, and `write` calls with a separate path field. Patch-only edits and other tools show their name only. Recognized file errors add a short hint, such as `file not found` or `permission denied`. Tool commands, patch text, and raw results stay hidden. Use Agent Hub for live subagent previews.
-
-A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
-
 To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. In Omp, run `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to insert the quoted snapshot into the composer, or `Esc` to cancel. Edit the draft and add a question before sending. The command does not submit anything or follow new output.
 
 ## Backup and restore
@@ -121,7 +111,7 @@ Paths below are relative to the home directory. Keep repository-owned symlinks m
 | `.omp/agent/config.yml` | Global OMP preferences | Include only if not linked to this checkout |
 | `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./bin/setup`; include local, unmanaged files |
 | `.omp/agent/extensions/explore.ts` | Managed Explore mode | Recreate with `./bin/setup`; include local, unmanaged files |
-| `.omp/agent/extensions/rex-watch.ts` and `rex-read.ts` in the same directory | Managed Rex commands | Recreate with `./bin/setup`; include local, unmanaged files |
+| `.omp/agent/extensions/rex-read.ts` | Managed `/rex-read` command | Recreate with `./bin/setup`; include local, unmanaged files |
 | `.omp/plugins/package.json` | Installed plugin sources | Include |
 | `.omp/plugins/bun.lock` | Exact plugin resolutions | Include; rebuild dependencies on the target OS |
 | `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include |

@@ -98,7 +98,6 @@ local SYMLINKS = {
   { source = AGENT_INSTRUCTIONS,                    dest = HOME .. "/.omp/agent/AGENTS.md" },
   { source = ROOT .. "/ai/omp/commands/discussion.md", dest = HOME .. "/.omp/agent/commands/discussion.md" },
   { source = ROOT .. "/ai/omp/extensions/explore.ts",  dest = HOME .. "/.omp/agent/extensions/explore.ts" },
-  { source = ROOT .. "/ai/omp/extensions/rex-watch.ts", dest = HOME .. "/.omp/agent/extensions/rex-watch.ts" },
   { source = ROOT .. "/ai/omp/extensions/rex-read.ts", dest = HOME .. "/.omp/agent/extensions/rex-read.ts" },
   { source = ROOT .. "/fish",                       dest = HOME .. "/.config/fish" },
   { source = ROOT .. "/config/shellrc/bashrc",      dest = HOME .. "/.bashrc" },
@@ -121,6 +120,7 @@ local RETIRED_LINKS = {
   { source = ROOT .. "/shellrc/environment", dest = HOME .. "/.config/shell/environment" },
   { source = ROOT .. "/shellrc/profile",     dest = HOME .. "/.profile" },
   { source = ROOT .. "/scripts/aerospace-move", dest = HOME .. "/bin/aerospace-move" },
+  { source = ROOT .. "/ai/omp/extensions/rex-watch.ts", dest = HOME .. "/.omp/agent/extensions/rex-watch.ts" },
 }
 for profile, source in pairs({ personal = "/ai/omp/config.yml", work = "/ai/work/omp/config.yml" }) do
   local link = { source = ROOT .. source, dest = HOME .. "/.omp/agent/config.yml" }
