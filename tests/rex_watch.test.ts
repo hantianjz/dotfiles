@@ -42,12 +42,46 @@ test('refuses replacement transcripts for a different agent', () => {
 	expect(() => view.read(root, file)).toThrow('Transcript identity changed');
 });
 
-test('renders safe assistant text and tool names, not payloads or reasoning', () => {
+test('renders assistant text and explicit file targets without other arguments or reasoning', () => {
 	expect(render({ type: 'message', message: { role: 'assistant', content: [
-		{ type: 'text', text: 'hello\u0007\u001b' }, { type: 'thinking', thinking: 'hidden' },
-		{ type: 'toolCall', name: 'read', arguments: 'hidden' },
-	] } })).toEqual(['hello', 'Tool: read']);
-	expect(render({ type: 'message', message: { role: 'toolResult', toolName: 'read', isError: true, content: 'hidden' } })).toEqual(['Error: read']);
+		{ type: 'text', text: 'hello\u0007\u001b' },
+		{ type: 'thinking', thinking: 'PRIVATE_REASONING' },
+		{ type: 'toolCall', name: 'read', arguments: { path: 'README:raw:1-3' } },
+		{ type: 'toolCall', name: 'edit', arguments: { path: 'src/config.ts', old_string: 'PRIVATE_OLD', new_string: 'PRIVATE_NEW' } },
+		{ type: 'toolCall', name: 'edit', arguments: { input: '*** Begin Patch\nPRIVATE_PATCH\n*** End Patch' } },
+		{ type: 'toolCall', name: 'write', arguments: { path: 'docs/settings.md', content: 'PRIVATE_FILE' } },
+		{ type: 'toolCall', name: 'bash', arguments: { path: 'PRIVATE_PATH', command: 'echo PRIVATE_COMMAND' } },
+	] } })).toEqual([
+		'hello', 'Tool: read · README:raw:1-3', 'Tool: edit · src/config.ts',
+		'Tool: edit', 'Tool: write · docs/settings.md', 'Tool: bash',
+	]);
+});
+
+test.each([
+	[{}, 'Tool: read'],
+	[{ path: ['PRIVATE_PATH'] }, 'Tool: read'],
+	[{ path: '\u0007\u001b \n' }, 'Tool: read'],
+	[{ path: `src/a\u0007\u001b\u202e\n${'b'.repeat(100)}PRIVATE_SUFFIX` }, `Tool: read · src/a ${'b'.repeat(90)}`],
+	[{ path: 'src/a;https://example.test/?token=PRIVATE_TOKEN' }, 'Tool: read'],
+	[{ path: 'data:text/plain,PRIVATE_URI' }, 'Tool: read'],
+])('bounds and sanitizes file targets (%j)', (args, expected) => {
+	const call = { type: 'toolCall', name: 'read', arguments: args };
+	expect(render({ type: 'message', message: { role: 'assistant', content: [call] } })).toEqual([expected]);
+});
+
+test.each([
+	['read', true, {}, "Path 'PRIVATE_PATH' not found", 'Error: read · file not found'],
+	['read', true, {}, 'File not found: PRIVATE_PATH.ipynb', 'Error: read · file not found'],
+	['read', true, {}, "EACCES: permission denied, open 'PRIVATE_PATH'", 'Error: read · permission denied'],
+	['edit', true, { errorKind: 'file_not_found' }, 'PRIVATE_RESULT', 'Error: edit · file not found'],
+	['write', true, {}, "ENOENT: no such file or directory, open 'PRIVATE_PATH'", 'Error: write · file not found'],
+	['read', true, {}, 'Documentation file not found: PRIVATE_RESULT', 'Error: read'],
+	['edit', true, { errorKind: 'unseen_lines' }, 'PRIVATE_RESULT', 'Error: edit'],
+	['read', false, {}, "Path 'PRIVATE_RESULT' not found", 'OK: read'],
+	['bash', true, {}, "EACCES: permission denied, open 'PRIVATE_PATH'", 'Error: bash'],
+])('renders only fixed hints for saved tool results (%#)', (toolName, isError, details, text, expected) => {
+	const message = { role: 'toolResult', toolName, isError, details, content: [{ type: 'text', text }] };
+	expect(render({ type: 'message', message })).toEqual([expected]);
 });
 
 test('shared placement recovers lost replies, separates session identities and reuses moved viewers', () => {

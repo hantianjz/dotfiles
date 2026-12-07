@@ -52,7 +52,9 @@ Type `/rex-watch ` with a trailing space to see subagent suggestions in the comp
 
 Use `/rex-watch on` to open viewers for all saved subagents and automatically open panes as new transcripts appear. `/rex-watch off` stops automatic opening and leaves existing panes open. Closing a viewer does not reopen it during the current run of automatic mode. Switching Omp sessions turns automatic mode off.
 
-Rex Watch shows recent saved assistant messages and tool activity, not token streaming or raw tool results. A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
+Rex Watch shows saved assistant messages and tool activity. It shows file paths for `read`, `edit`, and `write` calls with a separate path field. Patch-only edits and other tools show their name only. Recognized file errors add a short hint, such as `file not found` or `permission denied`. Tool commands, patch text, and raw results stay hidden. Use Agent Hub for live subagent previews.
+
+A pane label shows the agent state when Omp can confirm it, or **Saved** when only the transcript is available. Closing a pane does not interrupt or revive the agent. Keyboard input in the viewer does not reach Omp.
 
 To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. In Omp, run `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to insert the quoted snapshot into the composer, or `Esc` to cancel. Edit the draft and add a question before sending. The command does not submit anything or follow new output.
 

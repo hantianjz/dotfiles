@@ -24,17 +24,45 @@ export function object(value: unknown): Record<string, unknown> {
 	return value && typeof value === 'object' ? value as Record<string, unknown> : {};
 }
 
+const fileTools: Record<string, true> = { read: true, edit: true, write: true };
+// Extensionless names can have read selectors, but opaque URIs are not file targets.
+const uriTarget = /:\/\/|(?:^|;)\s*[a-z][a-z\d+-]+:(?!(?:raw|conflicts|-?\d+(?:[-+,]\d+)*)(?:[:;]|$))/i;
+const nativeNotFound = /^ENOENT: no such file or directory,/;
+const readNotFound = new RegExp(`${nativeNotFound.source}|^Path '.+' not found$|^File not found: `);
+
+function fileTarget(args: unknown) {
+	const path = object(args).path;
+	if (typeof path !== 'string') return '';
+	const target = label(path);
+	return uriTarget.test(target) ? '' : target;
+}
+
+function fileFailure(message: Record<string, unknown>) {
+	if (object(message.details).errorKind === 'file_not_found') return 'file not found';
+	const part = Array.isArray(message.content) ? object(message.content[0]) : {};
+	if (part.type !== 'text' || typeof part.text !== 'string') return '';
+	if (part.text.startsWith('EACCES: permission denied,')) return 'permission denied';
+	const notFound = message.toolName === 'read' ? readNotFound : nativeNotFound;
+	return notFound.test(part.text) ? 'file not found' : '';
+}
+
+function renderCall(value: unknown): string[] {
+	const part = object(value);
+	if (part.type === 'text' && typeof part.text === 'string') return [plain(part.text.slice(0, 4096))];
+	if (part.type !== 'toolCall' || typeof part.name !== 'string') return [];
+	const target = Object.hasOwn(fileTools, part.name) ? fileTarget(part.arguments) : '';
+	return [`Tool: ${label(part.name)}${target ? ` · ${target}` : ''}`];
+}
+
 export function render(value: unknown): string[] {
 	const entry = object(value);
 	const m = entry.type === 'message' ? object(entry.message) : {};
-	if (m.role === 'toolResult' && typeof m.toolName === 'string') return [`${m.isError ? 'Error' : 'OK'}: ${label(m.toolName)}`];
+	if (m.role === 'toolResult' && typeof m.toolName === 'string') {
+		const hint = m.isError && Object.hasOwn(fileTools, m.toolName) ? fileFailure(m) : '';
+		return [`${m.isError ? 'Error' : 'OK'}: ${label(m.toolName)}${hint ? ` · ${hint}` : ''}`];
+	}
 	if (m.role !== 'assistant' || !Array.isArray(m.content)) return [];
-	return m.content.slice(0, 32).flatMap((value: unknown) => {
-		const part = object(value);
-		if (part.type === 'text' && typeof part.text === 'string') return [plain(part.text.slice(0, 4096))];
-		if (part.type === 'toolCall' && typeof part.name === 'string') return [`Tool: ${label(part.name)}`];
-		return [];
-	});
+	return m.content.slice(0, 32).flatMap(renderCall);
 }
 
 export class Transcript {
