@@ -36,7 +36,7 @@ export async function readSnapshot(stream: ReadableStream<Uint8Array>) {
 
 export async function capturePane(block: string) {
 	if (!/^block:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(block)) {
-		throw new Error('Usage: /rex-read <full block ID>. Use Copy Block ID in Rex.');
+		throw new Error('Use Copy Block ID in Rex, then run /rex-read and paste the full block ID at the prompt.');
 	}
 	const proc = Bun.spawn([rexExecutable(), '--autostart=false', '--color=never', '--timeout=4s',
 		'capture', '-s', block, '-b', block, '--format=text', '--trim', '--unwrap'], {

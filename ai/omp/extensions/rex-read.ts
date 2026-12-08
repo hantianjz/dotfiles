@@ -1,7 +1,13 @@
-import type { ExtensionAPI } from '@oh-my-pi/pi-coding-agent';
+import type { ExtensionAPI, ExtensionContext } from '@oh-my-pi/pi-coding-agent';
 import { decodeKey } from '@oh-my-pi/pi-tui/driver/input/keys';
 import { truncate, wrap } from '@oh-my-pi/pi-tui/text/width';
 import { capturePane } from '../rex-read/capture';
+
+async function captureRequestedPane(args: string, ui: ExtensionContext['ui']) {
+	const block = args.trim() || (await ui.input('Paste the Rex block ID', 'block:…'))?.trim();
+	if (block === undefined) return;
+	return { block, snapshot: await capturePane(block) };
+}
 
 export default function rexRead(pi: ExtensionAPI) {
 	let open = false;
@@ -9,12 +15,12 @@ export default function rexRead(pi: ExtensionAPI) {
 		description: 'Preview a Rex pane and insert its recent output into the composer',
 		handler: async (args, ctx) => {
 			if (ctx.mode !== 'tui' || !ctx.ui.supportsEditor || open) return;
-			const block = args.trim();
 			const session = ctx.sessionManager.getSessionId();
 			open = true;
 			try {
-				const snapshot = await capturePane(block);
-				if (ctx.sessionManager.getSessionId() !== session) return;
+				const capture = await captureRequestedPane(args, ctx.ui);
+				if (!capture || ctx.sessionManager.getSessionId() !== session) return;
+				const { block, snapshot } = capture;
 				const approved = await ctx.ui.custom<boolean>((ui, _theme, _keys, done) => {
 					let offset = 0;
 					let width = 0;

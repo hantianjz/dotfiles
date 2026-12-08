@@ -20,7 +20,7 @@ test('keeps the bounded UTF-8 tail when a long line crosses chunks', async () =>
 });
 
 test('rejects malformed targets instead of falling back to a focused pane', async () => {
-	await expect(capturePane('')).rejects.toThrow('Usage: /rex-read');
-	await expect(capturePane('block:1234')).rejects.toThrow('Usage: /rex-read');
-	await expect(capturePane('--format=vt')).rejects.toThrow('Usage: /rex-read');
+	await expect(capturePane('')).rejects.toThrow('paste the full block ID');
+	await expect(capturePane('block:1234')).rejects.toThrow('paste the full block ID');
+	await expect(capturePane('--format=vt')).rejects.toThrow('paste the full block ID');
 });
