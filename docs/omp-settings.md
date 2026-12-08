@@ -46,7 +46,7 @@ Rex calls a tab a window and its terminal pane a block. `-s "$REX_BLOCK"` target
 
 To inspect native Omp subagents, open Agent Hub with `Alt+A` or `Ctrl+S`. Press `/` to filter by agent name, `Enter` to focus the selected agent, and `Esc` from an empty editor to return to the main conversation without interrupting work. Focusing a parked or killed agent revives it. Both tracked Omp profiles enable live subagent previews.
 
-To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. Run `/rex-read` and paste the ID at the prompt. This avoids Omp's secret detection in the composer. A plain ID also works as an argument: `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to insert the quoted snapshot into the composer, or `Esc` to cancel. Edit the draft and add a question before sending. The command does not submit anything or follow new output.
+To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. Run `/rex-read` and paste the ID at the prompt. This avoids Omp's secret detection in the composer. A plain ID also works as an argument: `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to save the snapshot as a session file and insert only its `local://` reference, or press `Esc` to cancel. Add a question before sending so Omp knows what to look for in the file. The command does not submit anything or follow new output.
 
 ## Backup and restore
 
