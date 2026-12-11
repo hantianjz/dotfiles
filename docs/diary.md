@@ -6,3 +6,4 @@
 - Rex Watch shows explicit file targets and short hints for recognized file errors without exposing raw tool payloads.
 - Remove `/rex-watch`. Use Agent Hub to monitor Omp subagents.
 - AeroSpace targets the focused local Rex app for pane moves, even when other Rex clients are connected.
+- Rex consumes double Ctrl+A without forwarding it to the terminal. Other Ctrl+A shortcuts remain active.
