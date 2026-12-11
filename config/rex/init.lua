@@ -64,8 +64,8 @@ for direction, key in pairs(directions) do
 end
 
 -- Use the tmux prefix for other pane and tab actions.
--- Consume a repeated prefix instead of passing both Ctrl+A presses to the terminal.
-rex.bind("ctrl+a>ctrl+a", function() return true end)
+-- Match tmux send-prefix so the shell can use Ctrl+A to go to the start of the line.
+rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" })
 rex.bind("ctrl+a>i", "pane.copy_id")
 
 -- Create pane splits
