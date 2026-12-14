@@ -67,7 +67,7 @@ github:
 plan:
   enabled: true
   autosave: true
-hideThinkingBlock: false
+hideThinkingBlock: true
 task:
   enableLsp: true
 branchSummary:
