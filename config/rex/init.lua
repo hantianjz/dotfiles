@@ -162,3 +162,179 @@ if omp_executable then
     command = { omp_executable, "--restore", rex.match.under("~/.omp/agent/sessions") },
   })
 end
+
+local screen_byte_limit = 8192
+
+local function screen_content(block_id, capture)
+  if not capture.id then
+    if capture.eof ~= false then return capture.content end
+    return
+  end
+  if not capture.total then return end
+
+  local offset = math.max(0, capture.total - screen_byte_limit)
+  local tail = rex.block.call(terminal, "blob_read", {
+    block_id = block_id, id = capture.id, offset = offset, max_bytes = 65536,
+  })
+  if not tail or not tail.eof or not tail.data then return end
+  if offset == 0 then return tail.data end
+  local newline = tail.data:find("\n", 1, true)
+  if newline then return tail.data:sub(newline + 1) end
+end
+
+local function focused_screen(block_id)
+  local pane = rex.session.describe_block{ block_id = block_id }
+  local format = pane and pane.api and pane.api.methods and pane.api.methods.format
+  local properties = format and format.input_schema and format.input_schema.properties
+  -- Older Rex ignores area and omits blank bottom rows, so its tail can include history.
+  if not properties or not properties.area then return end
+
+  local size = rex.block.call(terminal, "size", { block_id = block_id })
+  if not size or not size.rows or size.rows < 1 then return end
+  local capture = rex.block.call(terminal, "format", {
+    block_id = block_id,
+    format = "text",
+    area = { from = { tag = "active", x = 0, y = 0 } },
+    unwrap = false,
+    trim = false,
+    max_bytes = screen_byte_limit,
+  })
+  local text = capture and screen_content(block_id, capture)
+  if not text or #text > screen_byte_limit then return end
+
+  -- Count physical rows before stripping padding, including blank bottom rows.
+  local rows = math.min(size.rows, 24)
+  for i = #text, 1, -1 do
+    if text:byte(i) == 10 then
+      rows = rows - 1
+      if rows == 0 then
+        text = text:sub(i + 1)
+        break
+      end
+    end
+  end
+  text = text:gsub("[%z\1-\9\11-\31\127]", ""):gsub(" +\n", "\n"):gsub(" +$", "")
+  text = text:gsub("^\n+", ""):gsub("\n+$", "")
+  if text:match("%S") then return text end
+end
+
+local function nonblank(text)
+  if text and text:match("%S") then return text end
+end
+
+local function window_context(window, active)
+  local tab = { label = nonblank(window.label), focused = active, panes = {} }
+  local focused_terminal
+  for _, layer in ipairs(window.layers or {}) do
+    for _, block in ipairs(layer.blocks or {}) do
+      local pane = {
+        label = nonblank(block.label),
+        focused = active and block.block_id ~= nil and block.block_id == window.focused_block_id,
+      }
+      if block.block_id and block.creator_name == terminal then
+        local process = rex.block.call(terminal, "process", { block_id = block.block_id })
+        local foreground = process and process.foreground
+        if foreground then
+          pane.process = nonblank(foreground.name)
+          pane.cwd = foreground.cwd and nonblank(foreground.cwd:match("([^/\\]+)[/\\]*$"))
+        end
+        if pane.focused then focused_terminal = block.block_id end
+      end
+      if pane.label or pane.process or pane.cwd then table.insert(tab.panes, pane) end
+    end
+  end
+  if tab.label or #tab.panes > 0 then return tab, focused_terminal end
+  return nil, focused_terminal
+end
+
+local function naming_context(view)
+  local context = { tabs = {} }
+  for _, window in ipairs(view.windows or {}) do
+    local active = view.active_window_id ~= nil and window.window_id == view.active_window_id
+    local tab, focused_terminal = window_context(window, active)
+    if tab then table.insert(context.tabs, tab) end
+    if focused_terminal then context.focused_screen = focused_screen(focused_terminal) end
+  end
+  if #context.tabs == 0 and not context.focused_screen then
+    error("No usable Rex session context", 0)
+  end
+  return context
+end
+
+local invalid_name = "Expected 1 to 3 words separated by spaces or hyphens"
+local function session_name(text)
+  local name = text:gsub("^ +", ""):gsub(" +$", ""):gsub("[A-Z]", string.lower):gsub(" +", "-")
+  if #name > 128 then return end
+  -- Each gap between alphanumeric words must be exactly one hyphen.
+  local gaps, count = name:gsub("[a-z0-9]+", "")
+  if count >= 1 and count <= 3 and gaps == string.rep("-", count - 1) then return name end
+end
+
+local function naming_prompt()
+  local path = os.getenv("HOME") .. "/.config/rex/prompts/session-name.md"
+  local file = io.open(path, "r")
+  if file then
+    local text = file:read("*a")
+    local closed = file:close()
+    if closed and nonblank(text) then return text end
+  end
+  error("Missing, unreadable or blank Rex naming prompt: " .. path, 0)
+end
+
+local function suggest_name(view, prompt)
+  local input = rex.json.encode(naming_context(view))
+  if not input then error("Could not encode Rex naming context", 0) end
+  local result = rex.exec({
+    omp_executable, "-p", "--model", "@smol", "--no-session", "--no-tools",
+    "--no-extensions", "--no-skills", "--no-rules", "--no-context-files", "--no-title",
+    "--system-prompt", prompt,
+  }, { stdin = input, cwd = "/", timeout = 20 })
+  if not result then error("Could not launch Omp for session naming", 0) end
+  if result.timed_out then error("Omp session naming timed out", 0) end
+  if not result.ok then error("Omp session naming failed", 0) end
+
+  local name = session_name((result.stdout:gsub("\r?\n$", "")))
+  if not name then error(invalid_name, 0) end
+  return name
+end
+
+local function review_name(label, suggestion)
+  local title = "Rename " .. label .. " (1–3 words)"
+  local options = { title = title, value = suggestion, confirm = "Rename" }
+  while true do
+    local text, why = rex.ui.input(options)
+    if text == nil then
+      if why == "cancelled" or why == "timeout" then return end
+      error("Rex naming input failed: " .. why, 0)
+    end
+    local name = session_name(text)
+    if name then return name end
+    options.title = invalid_name .. " — " .. title
+    options.value = text
+  end
+end
+
+rex.action{
+  name = "name_session",
+  title = "Name Session with Omp",
+  category = "Sessions",
+  run = function(ctx)
+    local session_id = ctx.session_id
+    if not session_id then error("No Rex session to name", 0) end
+    if not omp_executable then error("Omp executable not found; install Omp and reload Rex config", 0) end
+
+    local prompt = naming_prompt()
+    local view, err = rex.session.view{ session_id = session_id }
+    if not view then error(err, 0) end
+    local name = review_name(view.label, suggest_name(view, prompt))
+    if not name then return end
+
+    local current, view_error = rex.session.view{ session_id = session_id }
+    if not current then error(view_error, 0) end
+    if current.label ~= view.label then error("Rex session name changed during review", 0) end
+    if current.label == name then return end
+    local _, rename_error = rex.session.set_label{ session_id = session_id, label = name }
+    if rename_error then error(rename_error, 0) end
+  end,
+}
+rex.bind("ctrl+a>r", "name_session")

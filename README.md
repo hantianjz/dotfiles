@@ -71,6 +71,8 @@ Rex can restore saved interactive Omp sessions after a server restart. Omp 19.3.
 
 On macOS, Envy installs sesh. In a local Rex session, `Cmd+K` opens the sesh picker with Rex sessions and zoxide directories. `Cmd+L` returns to the last session. Switching with sesh requires **Remote Control** in Rex Settings > General. Without sesh or in a remote session, `Cmd+K` opens Rex's native session picker. The native picker also stays in the command palette as **Go to Session**. Use `Ctrl+a` then `-` or `=` for the previous or next session.
 
+Press `Ctrl+a` then `r` to request a session name from Omp. Edit the suggestion and press Enter to rename. To keep the current name, dismiss the prompt with Esc. If Rex clears the field first, press Esc again. This sends tab and pane labels, foreground process names, working-directory basenames, and up to 24 rows (8 KiB) of the focused terminal to the `@smol` model **before review**. Terminal text can contain secrets. Servers without live-screen capture send only metadata. Edit `~/.config/rex/prompts/session-name.md` to change the naming instructions without reloading Rex.
+
 Press `Ctrl+a` then `[` to enter copy mode. Press `v` to start selection and `y` to copy and exit.
 
 In Rex, `Ctrl+h/j/k/l` moves left/down/up/right. From a shell it focuses a Rex pane. With Neovim in the foreground, it moves between Neovim windows in any mode first, then focuses a Rex pane at the edge. Focus does not wrap. This uses local Lua, not a Neovim plugin. Run `rex config reload` after changing Rex configuration. Restart Neovim after changing Neovim configuration. macOS shortcuts and Rex's Change Shortcut overrides are separate. Rex installation is separate.

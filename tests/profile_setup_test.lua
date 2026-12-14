@@ -87,6 +87,7 @@ end
 local destinations = { "/.claude/CLAUDE.md", "/.codex/AGENTS.md", "/.agents/AGENTS.md", "/.omp/agent/AGENTS.md" }
 local agent_home = temp .. "/agent home"
 local omp_config = agent_home .. "/.omp/agent/config.yml"
+local rex_prompt = agent_home .. "/.config/rex/prompts/session-name.md"
 run("mkdir -p " .. quote(agent_home))
 for _, scenario in ipairs({
   { expected = "/ai/CLAUDE.md" },
@@ -148,7 +149,7 @@ for _, scenario in ipairs({
       for _, link in ipairs(package.options.links) do
         if link.dest == agent_home .. "/.config/aerospace/work-displays.swift" then display_link = link end
         if link.dest == omp_config then table.insert(links, link) end
-        if link.dest == explore_path or link.dest == rex_read_path then
+        if link.dest == explore_path or link.dest == rex_read_path or link.dest == rex_prompt then
           table.insert(links, link)
         end
         for _, destination in ipairs(destinations) do
@@ -166,7 +167,7 @@ for _, scenario in ipairs({
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
-  assert(#links == #destinations + 2 + (scenario.config and 1 or 0), "profile must select the expected agent links")
+  assert(#links == #destinations + 3 + (scenario.config and 1 or 0), "profile must select the expected agent and Rex links")
   dofile(root .. "/envy/local.symlink@r0.lua")
   local link_opts = { links = links, retired_links = retired_links }
   run("mkdir -p " .. quote(agent_home .. "/.omp/agent/extensions"))
@@ -180,6 +181,8 @@ for _, scenario in ipairs({
   run("test ! -e " .. quote(rex_watch_path) .. " && test ! -L " .. quote(rex_watch_path))
   assert(run("readlink " .. quote(rex_read_path)).stdout == root .. "/ai/omp/extensions/rex-read.ts\n",
     "Envy must install the Rex Read extension")
+  assert(run("readlink " .. quote(rex_prompt)).stdout == root .. "/ai/omp/prompts/rex-session-name.md\n",
+    "Envy must install the Rex session naming prompt")
   for _, destination in ipairs(destinations) do
     run("cmp " .. quote(root .. scenario.expected) .. " " .. quote(agent_home .. destination))
   end

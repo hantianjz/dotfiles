@@ -55,6 +55,8 @@ jobs:
           OMP_TEST_PLATFORM=Linux ./bin/envy lua tests/omp_setup_test.lua
       - name: Profile setup tests
         run: ./bin/envy lua tests/profile_setup_test.lua
+      - name: Rex session naming tests
+        run: ./bin/envy lua tests/rex_session_name_test.lua
       - name: Safe symlink tests
         run: ./bin/envy lua tests/symlink_test.lua
       - name: Tmux dependency vendoring
@@ -89,6 +91,8 @@ jobs:
           OMP_TEST_PLATFORM=Linux ./bin/envy lua tests/omp_setup_test.lua
       - name: Profile setup tests
         run: ./bin/envy lua tests/profile_setup_test.lua
+      - name: Rex session naming tests
+        run: ./bin/envy lua tests/rex_session_name_test.lua
       - name: Safe symlink tests
         run: ./bin/envy lua tests/symlink_test.lua
       - name: Tmux dependency vendoring
