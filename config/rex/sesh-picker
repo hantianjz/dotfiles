@@ -3,10 +3,6 @@ set -eu
 sesh=$1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS:$PATH"
 
-# Keep the cursor from scaling on screen while Rex sets the popup font.
-printf '\033[?25l'
-trap 'printf "\033[?25h"' 0
-
 status_script=$(cat <<'LUA'
 local priority = { blocked = 4, working = 3, error = 2, done = 2 }
 local agents = { omp = "Omp", ["claude-code"] = "Claude", claude = "Claude", codex = "Codex", goose = "Goose" }
@@ -65,35 +61,12 @@ LUA
 # Run the inventory without inheriting the picker pane's session target.
 sessions=$(env -u REX_BLOCK rex 'do' -e "$status_script" --json)
 rows=$("$sesh" list --running --zoxide --no-cache --json)
-rows=$(printf '%s\n' "$rows" | jq -c '
-  map(select(.Src == "tmux")) + (map(select(.Src == "zoxide")) | sort_by(-.Score) | .[:10])
-')
-
-# Rex exposes font zoom in steps. Target only this popup, not its parent pane.
-rex -C "$SESH_REX_CLIENT" 'do' -b "$REX_BLOCK" - >/dev/null <<'LUA'
-local function cell_height()
-  local size = rex.block.call("com.superlogical.terminal", "size", {})
-  return size and size.cell_height_px
-end
-
-local height = cell_height()
-if not height or height <= 0 then return end
-for _ = 1, 32 do
-  local result = rex.call("client.perform", {
-    client_id = rex.client_id, session_id = rex.session_id, block_id = rex.block_id,
-    action = "client.font.increase",
-  })
-  if not result then return end
-  rex.sleep(0.06)
-  local current = cell_height()
-  if not current or current >= 2 * height then return end
-end
-LUA
-printf '\033[?25h'
-trap - 0
 tab=$(printf '\t')
 choice=$(printf '%s\n' "$rows" | jq -r --argjson sessions "$sessions" '
-  to_entries[] | .value as $row | $sessions[$row.Name] as $session |
+  to_entries |
+  map(select(.value.Src == "tmux")) +
+    (map(select(.value.Src == "zoxide")) | sort_by(-.value.Score) | .[:10]) |
+  .[] | .value as $row | $sessions[$row.Name] as $session |
   ($row.Name | gsub("[[:cntrl:]]"; " ")) as $name |
   (if $row.Src == "tmux" then $session.badge else null end) as $badge |
   if $badge then
