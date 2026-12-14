@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+sesh=$1
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS:$PATH"
+
+status_script=$(cat <<'LUA'
+local priority = { blocked = 4, working = 3, error = 2, done = 2 }
+local agents = { omp = "Omp", ["claude-code"] = "Claude", claude = "Claude", codex = "Codex", goose = "Goose" }
+local function pane_status(session, block)
+  local status = rex.call("block.method", {
+    session_id = session, block_id = block.block_id, method = "program_status",
+  })
+  local best
+  for _, record in ipairs((status and status.records) or {}) do
+    local agent = agents[record.effective_app or record.app or ""]
+    local rank = priority[record.state]
+    if agent and rank and (not best or rank > best.rank or
+        (rank == best.rank and record.updated_at > best.updated_at)) then
+      best = { label = agent .. " " .. record.state, rank = rank, updated_at = record.updated_at, block = block.block_id }
+    end
+  end
+  return best
+end
+
+local function session_status(session)
+  local view = rex.session.view{ session_id = session }
+  local best
+  for _, window in ipairs((view and view.windows) or {}) do
+    for _, layer in ipairs(window.layers or {}) do
+      if layer.state ~= "minimized" then
+        for _, block in ipairs(layer.blocks or {}) do
+          if block.creator_name == "com.superlogical.terminal" then
+            local status = pane_status(session, block)
+            if status and (not best or status.rank > best.rank or
+                (status.rank == best.rank and status.updated_at > best.updated_at)) then
+              best = status
+            end
+          end
+        end
+      end
+    end
+  end
+  return best
+end
+
+if rex.session_id then
+  return session_status(rex.session_id) or {}
+end
+local result = {}
+local list, err = rex.call("session.attach_all", { event_scope = "session" })
+if not list then error(err, 0) end
+for _, session in ipairs(list.sessions or {}) do
+  local status = session_status(session.session_id) or {}
+  result[session.label] = { id = session.session_id, badge = status.label }
+end
+return result
+LUA
+)
+
+# Run the inventory without inheriting the picker pane's session target.
+sessions=$(env -u REX_BLOCK rex 'do' -e "$status_script" --json)
+rows=$("$sesh" list --json)
+tab=$(printf '\t')
+choice=$(printf '%s\n' "$rows" | jq -r --argjson sessions "$sessions" '
+  to_entries[] | .value as $row | $sessions[$row.Name] as $session |
+  [.key, ($row.Name | gsub("[[:cntrl:]]"; " ")),
+    (if $row.Src == "tmux" then ($session.badge // "") else "" end)] | @tsv
+' | fzf --delimiter="$tab" --with-nth=2,3 --nth=1 --layout=reverse --prompt='Session > ') || exit 0
+index=${choice%%"$tab"*}
+row=$(printf '%s\n' "$rows" | jq -ce --argjson index "$index" '.[$index]')
+name=$(printf '%s\n' "$row" | jq -er .Name)
+session=$(printf '%s\n' "$sessions" | jq -r --arg name "$name" '.[$name].id // empty')
+if [ -n "$session" ] && [ "$(printf '%s\n' "$row" | jq -r .Src)" = tmux ]; then
+  status=$(rex 'do' -s "$session" -e "$status_script" --json)
+  block=$(printf '%s\n' "$status" | jq -r '.block // empty')
+  if [ -n "$block" ]; then rex focus -s "$session" "$block" || true; fi
+  exec rex -C "$SESH_REX_CLIENT" 'do' session.select "session_id=$session"
+fi
+exec "$sesh" connect -- "$name"

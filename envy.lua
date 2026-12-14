@@ -106,6 +106,7 @@ local SYMLINKS = {
   { source = ROOT .. "/config/gitignore",           dest = HOME .. "/.gitignore" },
   { source = ROOT .. "/config/ghostty",             dest = HOME .. "/.config/ghostty" },
   { source = ROOT .. "/config/rex/init.lua",        dest = HOME .. "/.config/rex/init.lua" },
+  { source = ROOT .. "/config/rex/sesh-picker",     dest = HOME .. "/.config/rex/sesh-picker" },
   { source = ROOT .. "/config/rex/.luarc.json",     dest = HOME .. "/.config/rex/.luarc.json" },
   { source = ROOT .. "/ai/omp/prompts/rex-session-name.md", dest = HOME .. "/.config/rex/prompts/session-name.md" },
   { source = ROOT .. "/config/tmux",                dest = HOME .. "/.config/tmux" },

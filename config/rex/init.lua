@@ -100,11 +100,12 @@ if sesh then
         return
       end
       local layer, err = rex.session.new_layer{
-        bounds = { 0.1, 0.1, 0.8, 0.8 },
+        bounds = { 0.2, 0.225, 0.6, 0.55 },
         focus = true,
         layout = rex.layout.block{
           flavor = terminal .. ".shell",
-          options = { command = { "/usr/bin/env", "SESH_REX_CLIENT=" .. (ctx.client_id or ""), sesh, "picker" } },
+          options = { command = { "/usr/bin/env", "SESH_REX_CLIENT=" .. (ctx.client_id or ""),
+            os.getenv("HOME") .. "/.config/rex/sesh-picker", sesh } },
         },
       }
       if not layer then error(err, 0) end
