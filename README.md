@@ -73,8 +73,6 @@ On macOS, Envy installs sesh. In a local Rex session, `Cmd+K` opens the sesh pic
 
 The local picker uses 36% of the window width and 55% of its height, with Rex’s default terminal text size. It lists running sessions and the ten highest-ranked zoxide folders. Running sessions show a badge for agents that report status to Rex, such as `Omp working`. Selecting a session focuses the pane waiting for input first, then a working pane, then a finished or failed pane. Without an agent status, Rex keeps the usual focus.
 
-Press `Ctrl+a` then `r` to request a session name from Omp. Edit the suggestion and press Enter to rename. To keep the current name, dismiss the prompt with Esc. If Rex clears the field first, press Esc again. This sends tab and pane labels, foreground process names, working-directory basenames, and up to 24 rows (8 KiB) of the focused terminal to the `@smol` model **before review**. Terminal text can contain secrets. Servers without live-screen capture send only metadata. Edit `~/.config/rex/prompts/session-name.md` to change the naming instructions without reloading Rex.
-
 Press `Ctrl+a` then `[` to enter copy mode. Press `v` to start selection and `y` to copy and exit.
 
 In Rex, `Ctrl+h/j/k/l` moves left/down/up/right. From a shell it focuses a Rex pane. With Neovim in the foreground, it moves between Neovim windows in any mode first, then focuses a Rex pane at the edge. Focus does not wrap. This uses local Lua, not a Neovim plugin. Run `rex config reload` after changing Rex configuration. Restart Neovim after changing Neovim configuration. macOS shortcuts and Rex's Change Shortcut overrides are separate. Rex installation is separate.

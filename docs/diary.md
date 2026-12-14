@@ -8,5 +8,5 @@
 - AeroSpace targets the focused local Rex app for pane moves, even when other Rex clients are connected.
 - Double Ctrl+A in Rex sends one Ctrl+A to the shell for line navigation, matching tmux.
 - Envy installs sesh on macOS. Rex uses Cmd+K for the local sesh picker and Cmd+L for the last session.
-- Press Ctrl+A then r in Rex to review an Omp session name before renaming. Omp receives terminal context before review.
+- Remove Rex's Ctrl+A then r AI session renaming shortcut. Manual renaming stays available.
 - Use a narrow Sesh picker with default terminal text, running sessions, and the top ten zoxide folders. Agent badges show status in color and jump to the highest-priority agent pane.
