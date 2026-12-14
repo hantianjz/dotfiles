@@ -59,7 +59,31 @@ LUA
 
 # Run the inventory without inheriting the picker pane's session target.
 sessions=$(env -u REX_BLOCK rex 'do' -e "$status_script" --json)
-rows=$("$sesh" list --json)
+rows=$("$sesh" list --running --zoxide --no-cache --json)
+rows=$(printf '%s\n' "$rows" | jq -c '
+  map(select(.Src == "tmux")) + (map(select(.Src == "zoxide")) | sort_by(-.Score) | .[:10])
+')
+
+# Rex exposes font zoom in steps. Target only this popup, not its parent pane.
+rex -C "$SESH_REX_CLIENT" 'do' -b "$REX_BLOCK" - <<'LUA'
+local function cell_height()
+  local size = rex.block.call("com.superlogical.terminal", "size", {})
+  return size and size.cell_height_px
+end
+
+local height = cell_height()
+if not height or height <= 0 then return end
+for _ = 1, 32 do
+  local result = rex.call("client.perform", {
+    client_id = rex.client_id, session_id = rex.session_id, block_id = rex.block_id,
+    action = "client.font.increase",
+  })
+  if not result then return end
+  rex.sleep(0.06)
+  local current = cell_height()
+  if not current or current >= 2 * height then return end
+end
+LUA
 tab=$(printf '\t')
 choice=$(printf '%s\n' "$rows" | jq -r --argjson sessions "$sessions" '
   to_entries[] | .value as $row | $sessions[$row.Name] as $session |
