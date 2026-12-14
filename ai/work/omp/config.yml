@@ -4,10 +4,10 @@ providers:
   autoThinkingMaxEffort: xhigh
 modelRoles:
   default: openai-codex/gpt-6.2-sol
-  slow: openai-codex/gpt-6.2-astra:auto
+  slow: anthropic/claude-opus-5-5:auto
   advisor: openai-codex/gpt-6.1-terra
   smol: openai-codex/gpt-6.1-terra:auto
-  plan: openai-codex/gpt-6.2-astra:medium
+  plan: openai-codex/gpt-6.3-astra:auto
 cycleOrder:
   - default
   - smol

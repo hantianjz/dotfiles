@@ -55,6 +55,10 @@ This file contains personal preferences for AI coding assistants (Claude Code, C
 - Default to adding new system/overall documentation in the docs folder of repo or beside the source code.
 - Do not add legacy or historical facts on changes, only document the current state of the system.
 
+## Block resources and WARP
+- Before using a Block resource that requires WARP, read `skill://antiwarp`. If WARP is disconnected, run `~/.local/bin/antiwarpctl connect` and verify `WARP: Connected` with `~/.local/bin/antiwarpctl status` before proceeding.
+- After the last Block operation, even on error, run `~/.local/bin/antiwarpctl disconnect` and verify `WARP: Disconnected`. Keep WARP connected if other work still needs it or policy requires it.
+
 ## Shell usage
 - For all shell cmds that I ask for provide me the shell cmd in fish shell syntax, since that is the terminal I use
 

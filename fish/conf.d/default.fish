@@ -37,7 +37,6 @@ alias ... "cd ../.."
 alias .... "cd ../../.."
 
 alias pg "ps ax | grep -v grep | grep -i "
-alias df 'df -h'
 alias df='df -h'
 alias diffu='diff --unified'
 alias du='du -kh'
@@ -52,7 +51,6 @@ end
 if type -q pbpaste
   alias pbp pbpaste
 end
-alias pg 'ps ax | grep -v grep | grep -i '
 
 alias po 'prevd'
 alias popd 'prevd'
@@ -65,10 +63,10 @@ if type -q cyme
   alias lsusb cyme
 end
 
-if type -q amp
-  alias amp 'amp --ide'
-end
-
 if type -q just
   alias j 'just'
+end
+
+if type -q zoxide
+  alias cd 'z'
 end
