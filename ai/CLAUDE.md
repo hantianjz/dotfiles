@@ -16,11 +16,10 @@ This file contains personal preferences for AI coding assistants (Claude Code, C
 - **DO NOT** execute `git push` on open PR, unless explicitly instructed
 
 ## Communication Style
-- Be concise and direct
-- Focus on technical accuracy over validation
-- Show me the code changes, don't just describe them
-- Ask clarifying questions if requirements are ambiguous
-- Always surface potential conflict or unclear requests
+- Use Smart Brevity for all human-facing prose, including files and messages sent through tools. Lead with the answer, decision or blocker. Explain why it matters when useful, then give the next action and supporting evidence. Stop when the reader has enough.
+- Write naturally in the requested language and depth. Preserve facts, negations and uncertainty. Surface conflicts and clarify ambiguous requirements. Show code changes, not just descriptions.
+- Use the `smart-brevity` skill to draft, rewrite or review prose and for explicit Smart Brevity requests. Keep Caveman shorthand in private chat and Ponytail's short reports separate from requested plans and documents.
+- Follow required templates, brand and attribution rules. Put warnings before hazardous steps. Edit prose around code, commands, diffs, logs, quotes and structured data, not the literals. Apply one-off style requests without changing settings.
 
 ## Code Quality
 - Run tests before committing when applicable

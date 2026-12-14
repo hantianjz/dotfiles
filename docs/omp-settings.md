@@ -21,6 +21,18 @@ PLANNOTATOR_INBOX_CONNECT=0 plannotator inbox --open
 
 Use `~/.local/bin/plannotator` if the CLI is not on `PATH`. This enables the local Inbox without configuring other agents. Run `/restart` in Oh My Pi to load its Inbox tool. Sign in to model providers separately with `omp login`.
 
+## Smart Brevity and optional Caveman
+
+Both dotfiles profiles use Smart Brevity for everyday answers. The `smart-brevity` skill adds editing guidance for drafts, rewrites and prose reviews, including files and messages. Ask for a different style or more depth for one request without changing settings.
+
+1. On a new machine, run `./bin/setup --profile work` or `./bin/setup --profile personal`. On an existing installation, check that `~/.agents/skills/smart-brevity` and `~/.claude/skills/smart-brevity` are absent or already point to this checkout's `ai/skills/smart-brevity`. Resolve conflicts before running `./bin/envy sync local.symlink`. Envy links the skill; OMP backups exclude it.
+2. Start a fresh OMP session. Record `/caveman status` and `/ponytail status`, including global and repository settings. The plugin defaults to Caveman Ultra. Run `/caveman global off` once per OMP profile, then check both statuses in a fresh session. This leaves Ponytail's coding mode unchanged. Work and personal dotfiles share the default OMP profile unless you select a named one.
+3. Use `/caveman ultra` for terse private debugging or `/caveman lite` for concise explanations. Run `/caveman off` before drafting for others. These are manual session choices, not automatic switches. Even Lite can affect documents because the plugin filters out the skill's external-writing exception.
+
+Session choices override repository settings, which override global settings. If Caveman is still active, check `/caveman status` in that session and the repository's `.omp/ponytail-caveman.json`. Use a session override rather than changing a shared repository. Restart existing agents to load updated instructions.
+
+**Rollback:** Restore the recorded global choice with `/caveman global <mode>` or `/caveman global off`. If it was unset, remove only the added `caveman` setting from the profile's `ponytail-caveman.json` (remove the file only if newly created and otherwise empty). Leave saved sessions and repository overrides alone. Revert the writing-policy commit and unlink only the two skill links above if `readlink` still points to this checkout's skill directory. Start a fresh session.
+
 ## Explore and review a plan
 
 Run the normal Envy setup for your profile, then `/restart` Omp. Both profiles link `ai/omp/extensions/explore.ts` into `~/.omp/agent/extensions/`. Explore requires a saved interactive Omp session and uses the installed Plannotator extension for browser review.
