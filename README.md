@@ -71,7 +71,7 @@ Rex can restore saved interactive Omp sessions after a server restart. Omp 19.3.
 
 On macOS, Envy installs sesh. In a local Rex session, `Cmd+K` opens the sesh picker with Rex sessions and zoxide directories. `Cmd+L` returns to the last session. Switching with sesh requires **Remote Control** in Rex Settings > General. Without sesh or in a remote session, `Cmd+K` opens Rex's native session picker. The native picker also stays in the command palette as **Go to Session**. Use `Ctrl+a` then `-` or `=` for the previous or next session.
 
-The local picker uses 60% of the window width and 55% of its height. Running sessions show a badge for agents that report status to Rex, such as `Omp working`. Selecting a session focuses the pane waiting for input first, then a working pane, then a finished or failed pane. Without an agent status, Rex keeps the usual focus.
+The local picker uses 36% of the window width and 55% of its height. Running sessions show a badge for agents that report status to Rex, such as `Omp working`. Selecting a session focuses the pane waiting for input first, then a working pane, then a finished or failed pane. Without an agent status, Rex keeps the usual focus.
 
 Press `Ctrl+a` then `r` to request a session name from Omp. Edit the suggestion and press Enter to rename. To keep the current name, dismiss the prompt with Esc. If Rex clears the field first, press Esc again. This sends tab and pane labels, foreground process names, working-directory basenames, and up to 24 rows (8 KiB) of the focused terminal to the `@smol` model **before review**. Terminal text can contain secrets. Servers without live-screen capture send only metadata. Edit `~/.config/rex/prompts/session-name.md` to change the naming instructions without reloading Rex.
 

@@ -63,9 +63,10 @@ rows=$("$sesh" list --json)
 tab=$(printf '\t')
 choice=$(printf '%s\n' "$rows" | jq -r --argjson sessions "$sessions" '
   to_entries[] | .value as $row | $sessions[$row.Name] as $session |
-  [.key, ($row.Name | gsub("[[:cntrl:]]"; " ")),
-    (if $row.Src == "tmux" then ($session.badge // "") else "" end)] | @tsv
-' | fzf --delimiter="$tab" --with-nth=2,3 --nth=1 --layout=reverse --prompt='Session > ') || exit 0
+  ($row.Name | gsub("[[:cntrl:]]"; " ")) as $name |
+  (if $row.Src == "tmux" then $session.badge else null end) as $badge |
+  [.key, (if $badge then $name + " · " + $badge else $name end)] | @tsv
+' | fzf --delimiter="$tab" --with-nth=2 --nth=1 --layout=reverse --prompt='Session > ') || exit 0
 index=${choice%%"$tab"*}
 row=$(printf '%s\n' "$rows" | jq -ce --argjson index "$index" '.[$index]')
 name=$(printf '%s\n' "$row" | jq -er .Name)

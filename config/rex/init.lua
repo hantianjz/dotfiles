@@ -100,7 +100,7 @@ if sesh then
         return
       end
       local layer, err = rex.session.new_layer{
-        bounds = { 0.2, 0.225, 0.6, 0.55 },
+        bounds = { 0.32, 0.225, 0.36, 0.55 },
         focus = true,
         layout = rex.layout.block{
           flavor = terminal .. ".shell",
