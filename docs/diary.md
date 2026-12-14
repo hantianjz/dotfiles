@@ -9,4 +9,4 @@
 - Double Ctrl+A in Rex sends one Ctrl+A to the shell for line navigation, matching tmux.
 - Envy installs sesh on macOS. Rex uses Cmd+K for the local sesh picker and Cmd+L for the last session.
 - Press Ctrl+A then r in Rex to review an Omp session name before renaming. Omp receives terminal context before review.
-- Use a narrow Sesh picker with larger text, running sessions, and the top ten zoxide folders. Agent badges show status in color and jump to the highest-priority agent pane.
+- Use a narrow Sesh picker with larger text, running sessions, and the top ten zoxide folders. The picker shows text only at its final size. Agent badges show status in color and jump to the highest-priority agent pane.

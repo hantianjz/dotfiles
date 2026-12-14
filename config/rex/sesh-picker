@@ -3,6 +3,10 @@ set -eu
 sesh=$1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS:$PATH"
 
+# Keep the cursor from scaling on screen while Rex sets the popup font.
+printf '\033[?25l'
+trap 'printf "\033[?25h"' 0
+
 status_script=$(cat <<'LUA'
 local priority = { blocked = 4, working = 3, error = 2, done = 2 }
 local agents = { omp = "Omp", ["claude-code"] = "Claude", claude = "Claude", codex = "Codex", goose = "Goose" }
@@ -66,7 +70,7 @@ rows=$(printf '%s\n' "$rows" | jq -c '
 ')
 
 # Rex exposes font zoom in steps. Target only this popup, not its parent pane.
-rex -C "$SESH_REX_CLIENT" 'do' -b "$REX_BLOCK" - <<'LUA'
+rex -C "$SESH_REX_CLIENT" 'do' -b "$REX_BLOCK" - >/dev/null <<'LUA'
 local function cell_height()
   local size = rex.block.call("com.superlogical.terminal", "size", {})
   return size and size.cell_height_px
@@ -85,6 +89,8 @@ for _ = 1, 32 do
   if not current or current >= 2 * height then return end
 end
 LUA
+printf '\033[?25h'
+trap - 0
 tab=$(printf '\t')
 choice=$(printf '%s\n' "$rows" | jq -r --argjson sessions "$sessions" '
   to_entries[] | .value as $row | $sessions[$row.Name] as $session |
