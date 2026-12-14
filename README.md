@@ -69,7 +69,7 @@ Rex loads configuration on the server host. For remote sessions, install these d
 
 Rex can restore saved interactive Omp sessions after a server restart. Omp 19.3.0 or later reports the session to Rex. The rule trusts only the resolved Omp executable with `--restore <path>` for files under `~/.omp/agent/sessions`, without extra arguments. Run `rex config reload` after upgrading Omp so Rex picks up any executable path change. To check a pane, run `rex block call -b "$REX_BLOCK" program_resume_records` from another terminal, using the Omp pane's block ID in place of `$REX_BLOCK`.
 
-Press `Cmd+k` to open the session picker. Use `Ctrl+a` then `-` or `=` for the previous or next session.
+On macOS, Envy installs sesh. In a local Rex session, `Cmd+K` opens the sesh picker with Rex sessions and zoxide directories. `Cmd+L` returns to the last session. Switching with sesh requires **Remote Control** in Rex Settings > General. Without sesh or in a remote session, `Cmd+K` opens Rex's native session picker. The native picker also stays in the command palette as **Go to Session**. Use `Ctrl+a` then `-` or `=` for the previous or next session.
 
 Press `Ctrl+a` then `[` to enter copy mode. Press `v` to start selection and `y` to copy and exit.
 

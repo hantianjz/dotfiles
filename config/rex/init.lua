@@ -85,6 +85,63 @@ rex.bind("cmd+n", "session.new")
 rex.bind("ctrl+a>-", "session.previous")
 rex.bind("ctrl+a>=", "session.next")
 
+local sesh_probe = rex.exec({ "/bin/sh", "-c", [[
+  [ "$(uname -s)" = Darwin ] && PATH=/opt/homebrew/bin:/usr/local/bin command -v sesh
+]] })
+local sesh = sesh_probe and sesh_probe.ok and sesh_probe.stdout:match("^(/[^\r\n]+)\r?\n?$")
+if sesh then
+  rex.action{
+    name = "sesh_pick",
+    title = "Sesh Picker",
+    category = "Sessions",
+    run = function(ctx)
+      if ctx.server then
+        rex.client.queue("session.switch")
+        return
+      end
+      local layer, err = rex.session.new_layer{
+        bounds = { 0.1, 0.1, 0.8, 0.8 },
+        focus = true,
+        layout = rex.layout.block{
+          flavor = terminal .. ".shell",
+          options = { command = { "/usr/bin/env", "SESH_REX_CLIENT=" .. (ctx.client_id or ""), sesh, "picker" } },
+        },
+      }
+      if not layer then error(err, 0) end
+    end,
+  }
+
+  rex.action{
+    name = "sesh_last",
+    title = "Sesh Last Session",
+    category = "Sessions",
+    run = function(ctx)
+      if ctx.server then error("Sesh is local to this Mac", 0) end
+
+      local home = os.getenv("HOME")
+      local rex_dir = home .. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS"
+      local result, err = rex.exec({ sesh, "last" }, {
+        timeout = 10,
+        env = {
+          HOME = home,
+          PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" .. rex_dir,
+          REX_BLOCK = ctx.block_id or "rex",
+          SESH_REX_CLIENT = ctx.client_id or "",
+        },
+      })
+      if not result then error(err, 0) end
+      if not result.ok then
+        error(result.stderr:match("%S") and result.stderr or "sesh last failed", 0)
+      end
+    end,
+  }
+
+  -- Temporarily disable Rex Change Session only while sesh is available.
+  rex.unbind("cmd+k", "session.switch")
+  rex.bind("cmd+k", "sesh_pick")
+  rex.bind("cmd+l", "sesh_last")
+end
+
 rex.bind("cmd+p", "pane.go_to")
 
 -- Copy mode already binds y to copy the selection and exit.

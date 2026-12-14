@@ -38,6 +38,7 @@ assert_equal(manager, "apt")
 
 local macos = platform.packages("macos", "brew")
 assert(contains(macos.packages, "neovim"))
+assert(contains(macos.packages, "sesh"))
 assert(contains(macos.packages, "tree-sitter"))
 assert(contains(macos.packages, "lazygit"))
 assert(contains(macos.packages, "tuicr"))
@@ -48,6 +49,7 @@ assert(contains(macos.taps, "nikitabobko/tap"))
 
 local ubuntu = platform.packages("ubuntu", "apt", "24.04")
 assert(not contains(ubuntu.packages, "neovim"))
+assert(not contains(ubuntu.packages, "sesh"))
 assert(contains(ubuntu.packages, "build-essential"))
 assert(not contains(ubuntu.packages, "tree-sitter-cli"), "APT's CLI is too old for nvim-treesitter")
 assert(contains(ubuntu.packages, "fd-find"))
@@ -61,6 +63,7 @@ end
 
 local arch = platform.packages("arch", "pacman")
 assert(contains(arch.packages, "neovim"))
+assert(not contains(arch.packages, "sesh"))
 assert(contains(arch.packages, "tree-sitter-cli"))
 assert(contains(arch.packages, "gcc"))
 assert(contains(arch.packages, "github-cli"))
