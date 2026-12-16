@@ -50,7 +50,7 @@ For data that built-in tools can't gather, `explore_experiment` shows a short Ba
 
 Envy installs `omp-rex` from the `v0.4.0` tag when missing. Run `/restart` inside Rex to load it. The plugin adds its own Rex commands; it does not enable Omp's built-in `/fork window` in Rex.
 
-For the optional Rex Command Palette actions, run `/rex lua minimal --no-env --write` in Omp, then `rex config check` and `rex config reload` in a shell. The managed Rex config loads the generated `omp.lua` when present and keeps its own narrow resume rule. Skip `/rex setup`: it refuses to rewrite Envy's `init.lua` symlink. `/rex doctor` can still flag that symlink.
+Envy installs a regular `~/.config/rex/init.lua` so `/rex doctor` can inspect it. The loader reads `omp.lua` when present, then applies the tracked keybindings and narrow resume rule from `dotfiles.lua`. For the optional Command Palette actions, run `/rex lua minimal --no-env --write`, then `rex config check` and `rex config reload` in a shell.
 
 If Rex reports missing `xterm-rex`, use `rex terminfo setup --dry-run` to preview the user-level terminfo install and SSH compatibility guard before applying `rex terminfo setup`.
 

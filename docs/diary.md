@@ -14,4 +14,4 @@
 - Explore lets Omp track todos, write workspace Markdown notes, and request approval for scratch Bash probes. Code and config writes stay outside Explore.
 - Explore and `/draft-plan` use Omp's `@plan` role. Approved drafts switch to `@default` before implementation. Native `/plan` exits Explore.
 - Envy installs `omp-rex` for Rex pane tools and diagnostics without rewriting Rex configuration.
-- The managed Rex config can load `omp-rex` palette actions without replacing the config symlink or broadening Omp's resume rule.
+- Envy installs a regular Rex loader for `/rex doctor` while keeping keybindings and Omp's narrow resume rule linked to dotfiles.

@@ -89,7 +89,10 @@ local skill_destinations = { "/.agents/skills/smart-brevity", "/.claude/skills/s
 local agent_home = temp .. "/agent home"
 local omp_config = agent_home .. "/.omp/agent/config.yml"
 local rex_prompt = agent_home .. "/.config/rex/prompts/session-name.md"
-run("mkdir -p " .. quote(agent_home))
+local rex_init = agent_home .. "/.config/rex/init.lua"
+local rex_config = agent_home .. "/.config/rex/dotfiles.lua"
+run("mkdir -p " .. quote(agent_home .. "/.config/rex"))
+run("ln -s " .. quote(root .. "/config/rex/init.lua") .. " " .. quote(rex_init))
 for _, scenario in ipairs({
   { expected = "/ai/CLAUDE.md" },
   { saved = "work", expected = "/ai/work/AGENTS.md", config = "/ai/work/omp/config.yml" },
@@ -141,6 +144,7 @@ for _, scenario in ipairs({
   assert(has_swift_recipe() == (scenario.expected == "/ai/work/AGENTS.md"),
     "only work macOS should require Swift")
   local links, retired_links = {}, {}
+  local rex_loader
   local display_link
   local explore_path = agent_home .. "/.omp/agent/extensions/explore.ts"
   local rex_watch_path = agent_home .. "/.omp/agent/extensions/rex-watch.ts"
@@ -150,7 +154,7 @@ for _, scenario in ipairs({
       for _, link in ipairs(package.options.links) do
         if link.dest == agent_home .. "/.config/aerospace/work-displays.swift" then display_link = link end
         if link.dest == omp_config then table.insert(links, link) end
-        if link.dest == explore_path or link.dest == rex_read_path then
+        if link.dest == explore_path or link.dest == rex_read_path or link.dest == rex_config then
           table.insert(links, link)
         end
         for _, destination in ipairs(destinations) do
@@ -163,6 +167,8 @@ for _, scenario in ipairs({
           table.insert(retired_links, link)
         end
       end
+    elseif package.spec == "local.rex@r0" then
+      rex_loader = package.options
     elseif package.spec == "local.omp@r0" then
       assert(package.options.personal == (scenario.personal == true), "only personal enables the extra OMP setup")
       assert(package.options.plannotator == (scenario.config ~= nil), "both profiles manage Plannotator")
@@ -171,7 +177,7 @@ for _, scenario in ipairs({
     end
   end
   assert(display_link and display_link.source == root .. "/config/aerospace/work-displays.swift")
-  assert(#links == #destinations + #skill_destinations + 2 + (scenario.config and 1 or 0),
+  assert(#links == #destinations + #skill_destinations + 3 + (scenario.config and 1 or 0),
     "profile must select the expected agent links")
   dofile(root .. "/envy/local.symlink@r0.lua")
   local link_opts = { links = links, retired_links = retired_links }
@@ -182,6 +188,14 @@ for _, scenario in ipairs({
     run(SETUP.links.INSTALL(nil, link_opts))
   end
   assert(SETUP.links.CHECK(nil, link_opts), "agent links must converge")
+  assert(run("readlink " .. quote(rex_config)).stdout == root .. "/config/rex/init.lua\n")
+  assert(rex_loader.dest == rex_init)
+  dofile(root .. "/envy/local.rex@r0.lua")
+  if not SETUP.loader.CHECK(nil, rex_loader) then
+    run(SETUP.loader.INSTALL(nil, rex_loader))
+  end
+  assert(SETUP.loader.CHECK(nil, rex_loader), "Rex loader must converge")
+  run("test ! -L " .. quote(rex_init) .. " && cmp " .. quote(rex_loader.source) .. " " .. quote(rex_init))
   assert(run("readlink " .. quote(explore_path)).stdout == root .. "/ai/omp/extensions/explore.ts\n",
     "Envy must install the Explore extension")
   run("test ! -e " .. quote(rex_watch_path) .. " && test ! -L " .. quote(rex_watch_path))
@@ -217,6 +231,20 @@ for _, scenario in ipairs({
     run("test ! -e " .. quote(omp_config) .. " && test ! -L " .. quote(omp_config))
   end
 end
+
+dofile(root .. "/envy/local.rex@r0.lua")
+local fresh = {
+  dest = temp .. "/new Rex config/init.lua",
+  legacy = root .. "/config/rex/init.lua",
+  source = root .. "/config/rex/loader.lua",
+}
+assert(not SETUP.loader.CHECK(nil, fresh), "fresh Rex config needs a loader")
+run(SETUP.loader.INSTALL(nil, fresh))
+run("test ! -L " .. quote(fresh.dest) .. " && cmp " .. quote(fresh.source) .. " " .. quote(fresh.dest))
+run("printf '%s\\n' '-- user config' > " .. quote(fresh.dest))
+assert(SETUP.loader.CHECK(nil, fresh), "a local Rex config should be left alone")
+run(SETUP.loader.INSTALL(nil, fresh))
+assert(run("cat " .. quote(fresh.dest)).stdout == "-- user config\n")
 
 run("rm -rf " .. quote(temp))
 print("profile setup tests passed")

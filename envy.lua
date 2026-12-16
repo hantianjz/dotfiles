@@ -105,7 +105,7 @@ local SYMLINKS = {
   { source = ROOT .. "/config/gitconfig",           dest = HOME .. "/.gitconfig" },
   { source = ROOT .. "/config/gitignore",           dest = HOME .. "/.gitignore" },
   { source = ROOT .. "/config/ghostty",             dest = HOME .. "/.config/ghostty" },
-  { source = ROOT .. "/config/rex/init.lua",        dest = HOME .. "/.config/rex/init.lua" },
+  { source = ROOT .. "/config/rex/init.lua",        dest = HOME .. "/.config/rex/dotfiles.lua" },
   { source = ROOT .. "/config/rex/sesh-picker",     dest = HOME .. "/.config/rex/sesh-picker" },
   { source = ROOT .. "/config/rex/.luarc.json",     dest = HOME .. "/.config/rex/.luarc.json" },
   { source = ROOT .. "/config/tmux",                dest = HOME .. "/.config/tmux" },
@@ -188,6 +188,17 @@ envy.extend(PACKAGES, { {
   options = {
     links = SYMLINKS,
     retired_links = RETIRED_LINKS,
+  },
+} })
+
+envy.extend(PACKAGES, { {
+  spec = "local.rex@r0",
+  source = "envy/local.rex@r0.lua",
+  setup = { "loader" },
+  options = {
+    source = ROOT .. "/config/rex/loader.lua",
+    dest = HOME .. "/.config/rex/init.lua",
+    legacy = ROOT .. "/config/rex/init.lua",
   },
 } })
 
