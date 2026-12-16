@@ -159,6 +159,11 @@ local resolved = rex.exec({ "/bin/sh", "-c", [[
 ]] })
 local omp_executable = resolved and resolved.ok and resolved.stdout:match("^(/[^\r\n]+)\r?\n?$")
 if omp_executable then
+  -- Load optional plugin actions, then keep the narrower Envy-managed resume rule.
+  local loaded, err = pcall(require, "omp")
+  if not loaded and not tostring(err):match(":%d+: module omp not found:\n") then
+    error(err, 0)
+  end
   rex.set("resume.trust.omp", {
     command = { omp_executable, "--restore", rex.match.under("~/.omp/agent/sessions") },
   })
