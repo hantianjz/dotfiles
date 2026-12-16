@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import explore from "../ai/omp/extensions/explore";
@@ -44,12 +44,6 @@ function session(cwd = process.cwd()) {
 		ui: {
 			setStatus: () => {},
 			notify: (message: string) => notifications.push(message),
-			approve: async ({ full }: { full: string }) => {
-				approvals.push(full);
-				const decision = approved?.write === "approve" && !timedOut ? "once" : "deny";
-				approved = undefined;
-				return decision;
-			},
 			formDialog: async (html: string) => {
 				approvals.push(html);
 				const data = approved;
@@ -64,6 +58,8 @@ function session(cwd = process.cwd()) {
 		getCommands: () => [],
 		getAllTools: () => [
 			{ name: "read", sourceInfo: { source: "builtin" } },
+			{ name: "todo", sourceInfo: { source: "builtin" } },
+			{ name: "bash", sourceInfo: { source: "builtin" } },
 			{ name: "write", sourceInfo: { source: "builtin" } },
 			{ name: "edit", sourceInfo: { source: "builtin" } },
 			{ name: "grep", sourceInfo: { source: "extension" } },
@@ -132,6 +128,7 @@ test("Explore blocks alternate mutation and delegation, restores on resume, and 
 		expect(await s.blocked(tool)).toBe(true);
 	}
 	expect(await s.blocked("read")).toBe(false);
+	expect(await s.blocked("todo", { op: "init", items: ["Gather evidence"] })).toBe(false);
 	expect(s.hook("before_subagent_spawn").block).toBe(true);
 	await s.hook("session_shutdown");
 	await s.hook("session_start");
@@ -140,54 +137,33 @@ test("Explore blocks alternate mutation and delegation, restores on resume, and 
 	expect(await s.blocked("write")).toBe(false);
 });
 
-test("one workspace document is free; approval covers only the granted workspace files", async () => {
+test("discussion allows Markdown notes without opening a path to code or settings", async () => {
 	const cwd = mkdtempSync(join(tmpdir(), "omp-explore-policy-"));
-	try {
-		symlinkSync("missing", join(cwd, "linked.md"));
-		symlinkSync(tmpdir(), join(cwd, "outside"));
-		const s = session(cwd);
-		await s.hook("session_start");
-		await s.command("explore");
-		const write = (path: string) => s.blocked("write", { path, content: "# New <notes>" });
-		const edit = (paths: string[], operation = "PUT 1.=1:\n+# Revised") =>
-			s.blocked("edit", { paths, input: paths.map(path => `[${path}#ABCD]\n${operation}`).join("\n") });
+	onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+	writeFileSync(join(cwd, "notes.md"), "# Notes");
+	writeFileSync(join(cwd, "code.ts"), "export {};");
+	linkSync(join(cwd, "code.ts"), join(cwd, "hardlink.md"));
+	symlinkSync("missing", join(cwd, "linked.md"));
+	symlinkSync(tmpdir(), join(cwd, "outside"));
 
-		await s.startTurn();
-		for (const path of ["../outside.md", "linked.md", "outside/notes.md", "AGENTS.md", "code.ts", "~/notes.md", "@/notes.md", "notes\u00a0here.md"]) {
-			expect(await write(path)).toBe(true);
-		}
-		const prompts = s.approvals.length;
-		expect(await write("cfg://setting.md")).toBe(true);
-		expect(s.approvals).toHaveLength(prompts);
-		expect(await write("docs/notes.md")).toBe(false);
-		expect(await edit(["docs/notes.md"])).toBe(false);
-		expect(s.approvals).toHaveLength(prompts);
-		expect(await edit(["docs/notes.md"], "MV docs/moved.md")).toBe(true);
-		expect(await write("docs/other.md")).toBe(true);
-		expect(s.approvals.at(-1)).toContain("# New <notes>");
-		expect(await edit(["docs/notes.md", "docs/other.md"])).toBe(true);
-		expect(s.approvals.at(-1)).toContain("[docs/other.md#ABCD]");
-		s.approve("write", true);
-		expect(await write("code.ts")).toBe(true);
-		expect(await edit(["code.ts"])).toBe(true);
-		s.approve("write");
-		expect(await write("code.ts")).toBe(false);
-		expect(await write("code.ts")).toBe(false);
-		expect(await edit(["code.ts"])).toBe(false);
-		expect(await write("other.ts")).toBe(true);
-		s.approve("write");
-		expect(await write("docs/@api+notes.md")).toBe(false);
-		await s.startTurn("Next question");
-		expect(await write("./docs/@api+notes.md")).toBe(false);
-		expect(await edit(["docs/@api+notes.md"])).toBe(false);
-		expect(await write("docs/third.md")).toBe(true);
-		await s.hook("session_switch");
-		expect(await write("code.ts")).toBe(true);
-		await s.startTurn("New turn after switch");
-		expect(await write("docs/third.md")).toBe(false);
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
+	const s = session(cwd);
+	await s.hook("session_start");
+	await s.command("explore");
+	await s.startTurn();
+	const write = (path: string) => s.blocked("write", { path, content: "# Evidence" });
+	const edit = (paths: string[], operation = "PUT 1.=1:\n+# Revised") =>
+		s.blocked("edit", { paths, input: paths.map(path => `[${path}#ABCD]\n${operation}`).join("\n") });
+
+	expect(await write("docs/new.md")).toBe(false);
+	expect(await write("docs/other.markdown")).toBe(false);
+	expect(await edit(["notes.md", "docs/new.md"])).toBe(false);
+	for (const path of [
+		"../outside.md", "linked.md", "hardlink.md", "outside/notes.md", "AGENTS.md",
+		".omp/notes.md", "code.ts", "cfg://setting.md", "~/notes.md", "@/notes.md", "notes\u00a0here.md",
+	]) expect(await write(path)).toBe(true);
+	expect(await edit(["notes.md", "code.ts"])).toBe(true);
+	expect(await edit(["notes.md"], "MV code.ts")).toBe(true);
+	expect(s.approvals).toHaveLength(0);
 });
 
 test("drafts save to .omp/plans; only approval of the current review starts its snapshot", async () => {
@@ -285,18 +261,25 @@ test("drafts save to .omp/plans; only approval of the current review starts its 
 });
 
 test("scratch approval, output bound, deadlines and cancellation clean up the scratch directory", async () => {
-	const s = session();
+	const cwd = mkdtempSync(join(tmpdir(), "omp-explore-input-"));
+	onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+	writeFileSync(join(cwd, "sample.txt"), "one\ntwo\n");
+	const s = session(cwd);
 	await s.hook("session_start");
 	await s.command("explore");
 	const denied = await s.tool(EXPERIMENT, { script: "printf should-not-run" });
 	expect(denied.content[0].text).toBe("Experiment not approved.");
 	const script = "printf 'scratch=%s\\n' \"$PWD\"; touch artifact; ";
 	expect(s.approvals[0]).toContain("Limit: 15 seconds");
+	s.approve("run", true);
 	const deniedLong = await s.tool(EXPERIMENT, { script: "printf should-not-run", timeout_seconds: 120 });
 	expect(deniedLong.content[0].text).toBe("Experiment not approved.");
 	expect(s.approvals[1]).toContain("Limit: 120 seconds");
 	s.approve("run");
-	const normal = await s.tool(EXPERIMENT, { script: script + "head -c 20000 /dev/zero | tr '\\000' x" });
+	const normal = await s.tool(EXPERIMENT, {
+		script: script + "wc -l < \"$EXPLORE_REPO/sample.txt\"; head -c 20000 /dev/zero | tr '\\000' x",
+	});
+	expect(normal.content[0].text).toMatch(/^[ \t]*2$/m);
 	s.approve("run");
 	const timedOut = await s.tool(EXPERIMENT, { script: script + "sleep 30 & wait", timeout_seconds: 1 });
 	for (const entry of [normal, timedOut]) {
