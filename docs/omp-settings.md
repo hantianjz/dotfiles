@@ -64,7 +64,7 @@ Rex calls a tab a window and its terminal pane a block. `-s "$REX_BLOCK"` target
 
 To inspect native Omp subagents, open Agent Hub with `Alt+A` or `Ctrl+S`. Press `/` to filter by agent name, `Enter` to focus the selected agent, and `Esc` from an empty editor to return to the main conversation without interrupting work. Focusing a parked or killed agent revives it. Both tracked Omp profiles enable live subagent previews.
 
-To bring Rex output into Omp, focus the source pane and press `Ctrl+A`, then `i` to copy its block ID. Run `/rex-read` and paste the ID at the prompt. This avoids Omp's secret detection in the composer. A plain ID also works as an argument: `/rex-read <block-id>`. The preview shows up to 80 lines from the last 16 KiB of captured text. Scroll to review it for secrets. Press `Enter` to save the snapshot as a session file and insert only its `local://` reference, or press `Esc` to cancel. Add a question before sending so Omp knows what to look for in the file. The command does not submit anything or follow new output.
+To inspect another Rex pane from Omp, use `/rex watch` to select it, then ask Omp to read its output with the plugin's `rex_pane` tool. Watches are read-only by default.
 
 ## Backup and restore
 
@@ -129,7 +129,6 @@ Paths below are relative to the home directory. Keep repository-owned symlinks m
 | `.omp/agent/config.yml` | Global OMP preferences | Include only if not linked to this checkout |
 | `.omp/agent/AGENTS.md` and `.omp/agent/commands/discussion.md` | Managed instructions and `/discussion` | Recreate with `./bin/setup`; include local, unmanaged files |
 | `.omp/agent/extensions/explore.ts` | Managed Explore mode | Recreate with `./bin/setup`; include local, unmanaged files |
-| `.omp/agent/extensions/rex-read.ts` | Managed `/rex-read` command | Recreate with `./bin/setup`; include local, unmanaged files |
 | `.omp/plugins/package.json` | Installed plugin sources | Include |
 | `.omp/plugins/bun.lock` | Exact plugin resolutions | Include; rebuild dependencies on the target OS |
 | `.omp/plugins/omp-plugins.lock.json` | Plugin enabled state, features, and settings | Include |
