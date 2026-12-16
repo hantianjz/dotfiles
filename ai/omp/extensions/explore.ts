@@ -226,34 +226,40 @@ export default function explore(pi: ExtensionAPI) {
 				}
 				const { draft, currentReview } = branchState(ctx);
 				if (!draft?.path || currentReview?.reviewId !== decision.reviewId) return;
-				const fence = "`".repeat(Math.max(2, ...[...draft.markdown.matchAll(/`+/g)].map(match => match[0].length)) + 1);
-				const notes = decision.feedback ? `\n\nReviewer notes (apply only within the approved scope):\n${decision.feedback}` : "";
-				// The follow-up can start as soon as it enters Omp's queue. Lift the
-				// tool gate now, but record the transition only after queue admission.
-				enabled = false;
-				try {
-					await syncTools();
-					if (session !== ctx || pendingApproval !== decision) return;
-					await pi.sendUserMessage(
-						`I approved Explore draft ${draft.revision}. Explore mode is off. Implement the approved snapshot below in this workspace, not any later edits to ${draft.path}.\n\n${fence}markdown\n${draft.markdown}\n${fence}${notes}`,
-						{ deliverAs: "followUp" },
-					);
-				} catch (err) {
-					if (session === ctx && pendingApproval === decision) {
-						enabled = true;
-						await syncTools();
-					}
-					throw err;
-				}
-				if (session !== ctx || pendingApproval !== decision) return;
-				pi.appendEntry(DECISION, decision);
-				await setExplore(ctx, false);
-				ctx.ui.notify(`Explore draft ${draft.revision} approved. Starting implementation.`, "info");
+				if (await selectRole(ctx, "default")) await handoffApprovedPlan(ctx, decision, draft);
 				return;
 			}
 		} finally {
 			if (pendingApproval === decision) pendingApproval = undefined;
 		}
+	}
+
+	async function handoffApprovedPlan(ctx: ExtensionContext, decision: Decision, draft: Draft) {
+		const current = () => session === ctx && pendingApproval === decision;
+		if (!current()) return;
+		const fence = "`".repeat(Math.max(2, ...[...draft.markdown.matchAll(/`+/g)].map(match => match[0].length)) + 1);
+		const notes = decision.feedback ? `\n\nReviewer notes (apply only within the approved scope):\n${decision.feedback}` : "";
+		// Lift the tool gate before enqueueing, but record the transition only after admission.
+		enabled = false;
+		try {
+			await syncTools();
+			if (!current()) return;
+			await pi.sendUserMessage(
+				`I approved Explore draft ${draft.revision}. Explore mode is off. Implement the approved snapshot below in this workspace, not any later edits to ${draft.path}.\n\n${fence}markdown\n${draft.markdown}\n${fence}${notes}`,
+				{ deliverAs: "followUp" },
+			);
+		} catch (err) {
+			if (current()) {
+				enabled = true;
+				await syncTools();
+				await selectRole(ctx, "plan");
+			}
+			throw err;
+		}
+		if (!current()) return;
+		pi.appendEntry(DECISION, decision);
+		await setExplore(ctx, false);
+		ctx.ui.notify(`Explore draft ${draft.revision} approved. Starting implementation.`, "info");
 	}
 
 	async function recoverDecisions(ctx: ExtensionContext) {
@@ -291,6 +297,13 @@ export default function explore(pi: ExtensionAPI) {
 		}
 	}
 
+	async function selectRole(ctx: ExtensionContext, role: "plan" | "default"): Promise<boolean> {
+		const model = ctx.models.resolve(`@${role}`);
+		if (model && await pi.setModel(model)) return true;
+		ctx.ui.notify(`Explore could not select @${role}. Check that the role has an available model.`, "warning");
+		return false;
+	}
+
 	async function syncTools() {
 		const active = pi.getActiveTools();
 		const next = active.filter(name => name !== EXPERIMENT && name !== DRAFT_TOOL);
@@ -301,6 +314,7 @@ export default function explore(pi: ExtensionAPI) {
 	async function setExplore(ctx: ExtensionContext, next: boolean) {
 		pi.appendEntry(MODE, next);
 		enabled = next;
+		draftTurn = undefined;
 		pendingApproval = undefined;
 		ctx.ui.setStatus(MODE, enabled ? "Explore" : undefined);
 		await syncTools();
@@ -315,7 +329,9 @@ export default function explore(pi: ExtensionAPI) {
 		enabled = entry?.type === "custom" && entry.data === true;
 		ctx.ui.setStatus(MODE, enabled ? "Explore" : undefined);
 		await syncTools();
-		if (enabled && ctx.hasUI) void recoverDecisions(ctx).catch(err => {
+		if (!enabled) return;
+		await selectRole(ctx, "plan");
+		if (session === ctx && ctx.hasUI) void recoverDecisions(ctx).catch(err => {
 			if (session === ctx) ctx.ui.notify(`Could not recover Explore review notes: ${err}`, "warning");
 		});
 	}
@@ -334,6 +350,12 @@ export default function explore(pi: ExtensionAPI) {
 		await syncTools();
 	});
 	pi.events.on("plannotator:review-result", data => recordDecision(data as Decision));
+	pi.on("input", async ({ text }, ctx) => {
+		if (!/^\/plan(?:\s|$)/.test(text.trimStart())) return;
+		if (!enabled || ctx.agent.kind !== "main") return;
+		// Native /plan owns model selection and the rest of command handling.
+		await setExplore(ctx, false);
+	});
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (!enabled || ctx.agent.kind !== "main") return;
 		const turn = draftTurn;
@@ -398,6 +420,29 @@ export default function explore(pi: ExtensionAPI) {
 		}
 	});
 
+	async function prepareExplore(ctx: ExtensionContext): Promise<boolean> {
+		if (!ctx.sessionManager.getSessionFile() || !ctx.sessionModes) {
+			ctx.ui.notify("Explore requires a saved interactive session.", "warning");
+			return false;
+		}
+		if (Object.values(ctx.sessionModes.getState()).some(mode => mode.status !== "inactive") || ctx.getAsyncJobSnapshot()?.running.length) {
+			ctx.ui.notify("Exit other modes and stop active jobs before entering Explore.", "warning");
+			return false;
+		}
+		if (!await plannotatorIsIdle(ctx)) return false;
+		return selectRole(ctx, "plan");
+	}
+
+	async function plannotatorIsIdle(ctx: ExtensionContext): Promise<boolean> {
+		if (!pi.getCommands().some(command => command.name === "plannotator-plan-mode")) return true;
+		const owner = session;
+		const status = await request<{ phase: string }>("plan-mode", { mode: "status" });
+		if (owner !== session) return false;
+		if (status?.phase === "idle") return true;
+		ctx.ui.notify("Exit Plannotator plan mode before entering Explore.", "warning");
+		return false;
+	}
+
 	pi.registerCommand("explore", {
 		description: "Enter Explore mode or show status; use /explore off to leave",
 		async handler(args, ctx) {
@@ -412,25 +457,8 @@ export default function explore(pi: ExtensionAPI) {
 					ctx.ui.notify("Change Explore mode from an idle main session.", "warning");
 					return;
 				}
-				if (next) {
-					if (!ctx.sessionManager.getSessionFile() || !ctx.sessionModes) {
-						ctx.ui.notify("Explore requires a saved interactive session.", "warning");
-						return;
-					}
-					if (Object.values(ctx.sessionModes.getState()).some(mode => mode.status !== "inactive") || ctx.getAsyncJobSnapshot()?.running.length) {
-						ctx.ui.notify("Exit other modes and stop active jobs before entering Explore.", "warning");
-						return;
-					}
-					if (pi.getCommands().some(command => command.name === "plannotator-plan-mode")) {
-						const owner = session;
-						const status = await request<{ phase: string }>("plan-mode", { mode: "status" });
-						if (owner !== session) return;
-						if (status?.phase !== "idle") {
-							ctx.ui.notify("Exit Plannotator plan mode before entering Explore.", "warning");
-							return;
-						}
-					}
-				}
+				if (next && !await prepareExplore(ctx)) return;
+				if (!next) await selectRole(ctx, "default");
 				await setExplore(ctx, next);
 			}
 			ctx.ui.notify(`Explore ${enabled ? "on" : "off"}.`, "info");
@@ -451,37 +479,41 @@ export default function explore(pi: ExtensionAPI) {
 				else ctx.ui.notify("No Explore draft to reopen.", "warning");
 				return;
 			}
-			const turn: DraftTurn = {
-				prompt: `Draft the next Explore plan revision. Request ID: ${randomUUID()}`,
-				focus,
-				started: false,
-				used: false,
-			};
-			draftTurn = turn;
-			try {
-				await recoverDecisions(ctx);
-				if (draftTurn !== turn) return;
-				if (pendingApproval) {
-					draftTurn = undefined;
-					return;
-				}
-				await syncTools();
-				// Do not hold the command handler while the model turn runs.
-				void pi.sendUserMessage(turn.prompt).catch(async err => {
-					if (draftTurn !== turn) return;
-					draftTurn = undefined;
-					await syncTools();
-					ctx.ui.notify(`Could not start drafting: ${err}`, "error");
-				});
-			} catch (err) {
-				if (draftTurn === turn) {
-					draftTurn = undefined;
-					await syncTools();
-				}
-				throw err;
-			}
+			await startDraft(ctx, focus);
 		},
 	});
+
+	async function startDraft(ctx: ExtensionContext, focus: string) {
+		const turn: DraftTurn = {
+			prompt: `Draft the next Explore plan revision. Request ID: ${randomUUID()}`,
+			focus,
+			started: false,
+			used: false,
+		};
+		draftTurn = turn;
+		try {
+			if (!await selectRole(ctx, "plan")) return clearDraftTurn(turn);
+			if (draftTurn === turn) await recoverDecisions(ctx);
+			if (pendingApproval) return clearDraftTurn(turn);
+			await syncTools();
+			if (draftTurn !== turn) return;
+			// Do not hold the command handler while the model turn runs.
+			void pi.sendUserMessage(turn.prompt).catch(async err => {
+				if (draftTurn !== turn) return;
+				await clearDraftTurn(turn);
+				ctx.ui.notify(`Could not start drafting: ${err}`, "error");
+			});
+		} catch (err) {
+			await clearDraftTurn(turn);
+			throw err;
+		}
+	}
+
+	async function clearDraftTurn(turn: DraftTurn) {
+		if (draftTurn !== turn) return;
+		draftTurn = undefined;
+		await syncTools();
+	}
 
 	pi.registerTool({
 		name: DRAFT_TOOL,

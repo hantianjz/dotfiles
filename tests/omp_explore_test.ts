@@ -25,6 +25,9 @@ function session(cwd = process.cwd()) {
 	let available = true;
 	let jobs = 0;
 	let sessionId = "session-a";
+	let model = "manual";
+	let promptModel = model;
+	let unavailableModel: string | undefined;
 	const schema = {
 		min: () => schema, max: () => schema, trim: () => schema,
 		int: () => schema, optional: () => schema, describe: () => schema,
@@ -34,6 +37,10 @@ function session(cwd = process.cwd()) {
 		isIdle: () => idle,
 		hasPendingMessages: () => false,
 		getAsyncJobSnapshot: () => ({ running: Array(jobs).fill({}) }),
+		models: {
+			current: () => model,
+			resolve: (role: string) => ({ "@plan": "plan-fixture", "@default": "default-fixture" })[role],
+		},
 		sessionModes: { getState: () => ({ plan: { status: "inactive" } }) },
 		sessionManager: {
 			getBranch: () => entries.slice(0, branchEnd),
@@ -66,6 +73,11 @@ function session(cwd = process.cwd()) {
 		],
 		getActiveTools: () => active,
 		setActiveTools: async (next: string[]) => { active = next; },
+		setModel: async (next: string) => {
+			if (next === unavailableModel) return false;
+			model = next;
+			return true;
+		},
 		appendEntry: (customType: string, data: (typeof entries)[number]["data"]) => entries.push({ type: "custom", customType, data }),
 		registerCommand: (name: string, { handler }: { handler: Function }) => commands.set(name, handler),
 		registerTool: ({ name, execute }: { name: string; execute: Function }) => tools.set(name, execute),
@@ -75,6 +87,7 @@ function session(cwd = process.cwd()) {
 				throw new Error("Prompt dropped");
 			}
 			prompt = text;
+			promptModel = model;
 			prompts.push(text);
 		},
 		zod: { object: (shape: object) => shape, string: () => schema, number: () => schema },
@@ -108,7 +121,11 @@ function session(cwd = process.cwd()) {
 		useSession: (id: string) => { sessionId = id; },
 		setBrowser: (value: boolean) => { available = value; },
 		approvals,
+		useModel: (value: string) => { model = value; },
+		setUnavailableModel: (value?: string) => { unavailableModel = value; },
+		get model() { return model; },
 		get prompt() { return prompt; },
+		get promptModel() { return promptModel; },
 	};
 }
 
@@ -135,6 +152,36 @@ test("Explore blocks alternate mutation and delegation, restores on resume, and 
 	expect(await s.blocked("bash")).toBe(true);
 	await s.command("explore", "off");
 	expect(await s.blocked("write")).toBe(false);
+});
+
+test("Explore selects plan on entry and resume, and default on exit", async () => {
+	const s = session();
+	await s.hook("session_start");
+	expect(s.model).toBe("manual");
+	s.setUnavailableModel("plan-fixture");
+	await s.command("explore");
+	expect(await s.blocked("bash")).toBe(false);
+	expect(s.notifications.at(-1)).toContain("@plan");
+	s.setUnavailableModel();
+	await s.command("explore");
+	expect(s.model).toBe("plan-fixture");
+	s.useModel("manual");
+	await s.hook("session_start");
+	expect(s.model).toBe("plan-fixture");
+	await s.command("explore", "off");
+	expect(s.model).toBe("default-fixture");
+});
+
+test.each(["/plan", "/plan Review the rollout", "/plan off"])("%s leaves Explore without consuming the command", async text => {
+	const s = session();
+	await s.hook("session_start");
+	await s.command("explore");
+	await s.hook("input", { text: "/planner" });
+	expect(await s.blocked("bash")).toBe(true);
+	expect(await s.hook("input", { text })).toBeUndefined();
+	expect(await s.blocked("bash")).toBe(false);
+	await s.hook("session_start");
+	expect(await s.blocked("bash")).toBe(false);
 });
 
 test("discussion allows Markdown notes without opening a path to code or settings", async () => {
@@ -173,7 +220,9 @@ test("drafts save to .omp/plans; only approval of the current review starts its 
 	const plans = join(cwd, ".omp", "plans");
 	await s.hook("session_start");
 	await s.command("explore");
+	s.useModel("manual");
 	await s.command("draft-plan", "rollout");
+	expect(s.promptModel).toBe("plan-fixture");
 	expect(await s.blocked(DRAFT)).toBe(true);
 	await s.startTurn();
 	expect(await s.blocked(EXPERIMENT)).toBe(true);
@@ -239,11 +288,20 @@ test("drafts save to .omp/plans; only approval of the current review starts its 
 	expect(s.prompts).toHaveLength(beforeApproval);
 	expect(await s.blocked("bash")).toBe(true);
 	expect(s.notifications.at(-1)).toContain("Run /draft-plan to retry");
+	expect(s.model).toBe("plan-fixture");
 	s.statuses.set("review-4", {
 		reviewId: "review-4", status: "completed", approved: true, feedback: "Keep the rollback check",
 	});
+	s.setUnavailableModel("default-fixture");
 	await s.command("draft-plan");
 	await Bun.sleep(150);
+	expect(s.prompts).toHaveLength(beforeApproval);
+	expect(await s.blocked("bash")).toBe(true);
+	expect(s.notifications.at(-1)).toContain("@default");
+	s.setUnavailableModel();
+	await s.command("draft-plan");
+	await Bun.sleep(150);
+	expect(s.promptModel).toBe("default-fixture");
 	expect(s.prompt).toContain("# Second plan");
 	expect(s.prompt).toContain("Keep the rollback check");
 	expect(s.prompt).not.toContain("Edited after review opened");

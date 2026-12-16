@@ -12,3 +12,4 @@
 - Use a narrow Sesh picker with default terminal text, running sessions, and the top ten zoxide folders. Agent badges show status in color and jump to the highest-priority agent pane.
 - Both profiles use Smart Brevity for replies, drafts and reviews. Caveman is off by default on this machine and available for private chat. Ponytail stays at Full.
 - Explore lets Omp track todos, write workspace Markdown notes, and request approval for scratch Bash probes. Code and config writes stay outside Explore.
+- Explore and `/draft-plan` use Omp's `@plan` role. Approved drafts switch to `@default` before implementation. Native `/plan` exits Explore.

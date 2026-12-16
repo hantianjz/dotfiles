@@ -37,10 +37,10 @@ Session choices override repository settings, which override global settings. If
 
 Run the normal Envy setup for your profile, then `/restart` Omp. Both profiles link `ai/omp/extensions/explore.ts` into `~/.omp/agent/extensions/`. Explore requires a saved interactive Omp session and uses the installed Plannotator extension for browser review.
 
-1. Run `/explore` from an idle session. Exit other modes and stop active jobs first. Discuss and collect evidence in regular chat; Omp saves the conversation and tool results in the session.
-2. Run `/draft-plan [focus]` when ready. Omp saves a new Markdown revision in the working directory's `.omp/plans/` and opens Plannotator. Use `/draft-plan reopen` to review the same saved snapshot again.
-3. Approve the current review to exit Explore and start implementing the reviewed snapshot once Omp is idle. Later edits to the file are not included in that approval. Closing the review, submitting feedback without approval, or approving a superseded review does not start work. Run `/draft-plan` again to incorporate feedback.
-4. Run `/explore off` to restore normal tool access. `/explore status` shows whether Explore is active. Resuming a session restores its mode and drafts.
+1. Run `/explore` from an idle session to switch to `@plan`. Exit other modes and stop active jobs first. Discuss and collect evidence in regular chat; Omp saves the conversation and tool results in the session.
+2. Run `/draft-plan [focus]` when ready. Omp selects `@plan`, saves a new Markdown revision in `.omp/plans/`, and opens Plannotator. Use `/draft-plan reopen` to review the same saved snapshot again.
+3. Approve the current review to switch to `@default`, exit Explore, and implement the reviewed snapshot once Omp is idle. If `@default` is unavailable, fix the role and run `/draft-plan` to retry the handoff. Later edits to the file are not part of the approval. Closing the review, giving feedback without approval, or approving a superseded review does not start work.
+4. Run `/explore off` to restore normal tool access and return to `@default` if available. Running `/plan` with or without arguments exits Explore before Omp handles the native command. `/explore status` shows whether Explore is active. Resuming an Explore session restores `@plan` and its drafts.
 
 Explore allows built-in reads, searches, web research, and todos. During discussion, Omp can create or update Markdown notes (`.md` or `.markdown`) in the workspace without an Explore prompt. Hidden paths, links, agent instruction files, and non-Markdown writes are blocked. Draft turns still cannot write notes. Omp's regular tool approval settings also apply.
 
