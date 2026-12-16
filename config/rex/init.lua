@@ -151,15 +151,19 @@ rex.bind("ctrl+a>[", "pane.copy_mode.enter")
 rex.bind("cmd+c", "pane.copy")
 rex.bind("cmd+v", "pane.paste")
 
--- Omp reports the real executable path, including Homebrew's versioned Cellar path.
+-- Omp can report either the launcher path or the resolved executable.
 local resolved = rex.exec({ "/bin/sh", "-c", [[
   PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
   omp=$(command -v omp) || exit 1
-  case "$omp" in /*) exec realpath "$omp" ;; esac
+  case "$omp" in /*) printf '%s\n' "$omp"; exec realpath "$omp" ;; esac
 ]] })
-local omp_executable = resolved and resolved.ok and resolved.stdout:match("^(/[^\r\n]+)\r?\n?$")
-if omp_executable then
-  rex.set("resume.trust.omp", {
-    command = { omp_executable, "--restore", rex.match.under("~/.omp/agent/sessions") },
-  })
+if resolved and resolved.ok then
+  local launcher, executable = resolved.stdout:match("^(/[^\r\n]+)\r?\n(/[^\r\n]+)\r?\n?$")
+  if executable then
+    local sessions = rex.match.under("~/.omp/agent/sessions")
+    rex.set("resume.trust.omp", { command = { executable, "--restore", sessions } })
+    if launcher ~= executable then
+      rex.set("resume.trust.omp_launcher", { command = { launcher, "--restore", sessions } })
+    end
+  end
 end

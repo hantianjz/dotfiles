@@ -15,3 +15,4 @@
 - Explore and `/draft-plan` use Omp's `@plan` role. Approved drafts switch to `@default` before implementation. Native `/plan` exits Explore.
 - Envy installs `omp-rex` for Rex pane tools and diagnostics without rewriting Rex configuration.
 - Envy installs a regular Rex loader for `/rex doctor` while keeping keybindings and Omp's narrow resume rule linked to dotfiles.
+- Rex accepts Omp resume reports from both the installed launcher and its resolved executable, with the same session path and argument restrictions.
