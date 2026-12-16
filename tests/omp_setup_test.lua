@@ -40,12 +40,17 @@ case "$*" in
     [ ! -f "$HOME/plannotator-installed" ] || plannotator=true
     jq -n --arg path "$HOME/plugin" --argjson ponytail "$ponytail" --argjson plannotator "$plannotator" \
       --argjson disabled "$([ -f "$HOME/plannotator-disabled" ] && echo true || echo false)" \
+      --argjson rex "$([ -f "$HOME/rex-installed" ] && echo true || echo false)" \
+      --argjson rex_disabled "$([ -f "$HOME/rex-disabled" ] && echo true || echo false)" \
       '{npm: [if $ponytail then {name:"omp-ponytail-caveman",enabled:true,path:$path} else empty end,
+        if $rex then {name:"omp-rex",enabled:($rex_disabled|not)} else empty end,
         if $plannotator then {name:"@plannotator/pi-extension",enabled:($disabled|not)} else empty end]}' ;;
   'config path') printf '%s\n' "$HOME/.omp/agent" ;;
   'plugin install github:phenome/omp-ponytail-caveman')
     command -v bun >/dev/null
     : > "$HOME/plugin-enabled" ;;
+  'plugin install github:trozzelle/omp-rex#v0.4.0') : > "$HOME/rex-installed" ;;
+  'plugin enable omp-rex') rm "$HOME/rex-disabled" ;;
   'plugin install @plannotator/pi-extension') : > "$HOME/plannotator-installed" ;;
   'plugin enable @plannotator/pi-extension') rm "$HOME/plannotator-disabled" ;;
   'plugin upgrade @plannotator/pi-extension')
@@ -159,6 +164,10 @@ set -eu
   os.remove(home .. "/download-fails")
   envy.run(SETUP.tools.INSTALL(nil, work))
   assert(io.open(home .. "/plannotator-installed")):close()
+  assert(io.open(home .. "/rex-installed")):close()
+  put(home .. "/rex-disabled", "")
+  assert(not SETUP.tools.CHECK(nil, work), "a disabled Rex plugin must need setup")
+  envy.run(SETUP.tools.INSTALL(nil, work))
   assert(SETUP.tools.CHECK(nil, work), "installed tools and plugin must satisfy work setup")
   local cli = home .. "/.local/bin/plannotator"
   local config = home .. "/plannotator data/config.json"

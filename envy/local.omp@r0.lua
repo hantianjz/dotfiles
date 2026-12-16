@@ -12,7 +12,7 @@ local environment = [[
 export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
 set -o pipefail
 plugin_enabled() {
-  omp plugin list --json | jq -e --arg name "$1" 'any(.npm[]; .name == $name and .enabled)' >/dev/null
+  omp plugin list --json | jq -e --arg name "$1" 'any(.npm[]?, .marketplace[]?; .name == $name and .enabled)' >/dev/null
 }
 ]]
 
@@ -50,7 +50,7 @@ config_exists() {
 ]]
 
 local function check(_, opts)
-  local command = "command -v bun >/dev/null && plugin_enabled omp-ponytail-caveman"
+  local command = "command -v bun >/dev/null && plugin_enabled omp-ponytail-caveman && plugin_enabled omp-rex"
   if opts.personal then
     command = personal_tools .. command .. " && skills_ready"
   end
@@ -78,6 +78,13 @@ if ! command -v omp >/dev/null 2>&1; then
 fi
 if ! plugin_enabled omp-ponytail-caveman; then
   omp plugin install github:phenome/omp-ponytail-caveman
+fi
+if ! plugin_enabled omp-rex; then
+  if omp plugin list --json | jq -e 'any(.npm[]?, .marketplace[]?; .name == "omp-rex")' >/dev/null; then
+    omp plugin enable omp-rex
+  else
+    omp plugin install github:trozzelle/omp-rex#v0.4.0
+  fi
 fi
 ]]
   if opts.personal then

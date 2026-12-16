@@ -13,3 +13,4 @@
 - Both profiles use Smart Brevity for replies, drafts and reviews. Caveman is off by default on this machine and available for private chat. Ponytail stays at Full.
 - Explore lets Omp track todos, write workspace Markdown notes, and request approval for scratch Bash probes. Code and config writes stay outside Explore.
 - Explore and `/draft-plan` use Omp's `@plan` role. Approved drafts switch to `@default` before implementation. Native `/plan` exits Explore.
+- Envy installs `omp-rex` for Rex pane tools and diagnostics without rewriting Rex configuration.

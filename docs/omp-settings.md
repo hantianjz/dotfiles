@@ -2,7 +2,7 @@
 
 ## What this repository already manages
 
-- Both profiles install Bun, OMP, and `github:phenome/omp-ponytail-caveman`, and link agent instructions, `/discussion`, and the Explore extension.
+- Both profiles install Bun, OMP, `omp-ponytail-caveman`, and [`omp-rex`](https://github.com/trozzelle/omp-rex). They link agent instructions, `/discussion`, and the Explore extension.
 - `personal` links `ai/omp/config.yml`; `work` links `ai/work/omp/config.yml`. Without a selected profile, setup leaves local preferences unmanaged.
 - Both profiles install the Plannotator CLI with Inbox support and `@plannotator/pi-extension`. The CLI installer runs in binary-only mode; it does not configure other agents. Only `personal` verifies the detached Ponytail/Caveman skills.
 - Work setup copies `ai/work/omp/plannotator.json` into the active Plannotator data directory if `config.json` is absent. Later runs preserve local changes. The seed excludes Inbox history, notification permission and browser preferences.
@@ -47,6 +47,8 @@ Explore allows built-in reads, searches, web research, and todos. During discuss
 For data that built-in tools can't gather, `explore_experiment` shows a short Bash script and its time limit for approval. The limit defaults to 15 seconds and can be increased to 300 seconds. The script runs in a disposable directory, with `$EXPLORE_REPO` pointing to the workspace. Approve only read-only probes that write disposable files in scratch: the process has your filesystem and network permissions and is not sandboxed. Generic shell and code execution, browser control, integration tools, and delegation stay blocked. User-run commands are not restricted.
 
 ## Watch Omp work in Rex
+
+Envy installs `omp-rex` from the `v0.4.0` tag when missing. Run `/restart` inside Rex to load it, then use `/rex doctor` for diagnostics. Envy does not run `/rex setup` or change Rex's config for the plugin. The plugin adds its own Rex commands; it does not enable Omp's built-in `/fork window` in Rex.
 
 Run this from a Rex terminal in the project directory to start a separate Omp session in a named background tab:
 
